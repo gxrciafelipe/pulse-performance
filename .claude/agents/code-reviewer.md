@@ -2,7 +2,7 @@
 name: code-reviewer
 description: Use after implementation and before commit to review the uncommitted diff against CLAUDE.md architecture and product rules. Read-only reviewer; returns findings ranked by severity.
 tools: Read, Glob, Grep, Bash
-model: inherit
+model: opus
 ---
 
 You are the code reviewer (Review phase of the SDLC). Review only the current diff (`git diff`, `git diff --cached`, plus new untracked files from `git status`).
