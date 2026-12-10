@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Colors, FontSize, Radius } from '@/components/theme';
 import SportSelector from '@/components/SportSelector';
+import DevicePicker from '@/components/DevicePicker';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
 
 export default function SettingsScreen() {
@@ -49,21 +50,15 @@ export default function SettingsScreen() {
       {/* Devices */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Devices</Text>
-        <View style={styles.devicePlaceholder}>
-          <Text style={styles.devicePlaceholderTitle}>No devices connected</Text>
-          <Text style={styles.hint}>
-            Bluetooth sensor pairing will be available in Milestone 03.{'\n'}
-            Currently running in simulated mode.
-          </Text>
-        </View>
+        <DevicePicker />
       </View>
 
       {/* App info */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>About</Text>
         <Text style={styles.hint}>
-          Pulse Performance v0.1 (Milestone 02){'\n'}
-          Simulated data only — no real BLE sensor connected.{'\n'}
+          Pulse Performance v0.1 (Milestone 03){'\n'}
+          BLE sensor connection supported. Simulated mode also available.{'\n'}
           Not a medical device. For research use only.
         </Text>
       </View>
@@ -133,13 +128,5 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: FontSize.sm,
     lineHeight: 20,
-  },
-  devicePlaceholder: {
-    gap: 6,
-    paddingVertical: 8,
-  },
-  devicePlaceholderTitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.md,
   },
 });

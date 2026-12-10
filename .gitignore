@@ -8,8 +8,8 @@ yarn-error.log*
 .expo/
 dist/
 build/
-android/app/build/
-ios/build/
+android/
+ios/
 *.apk
 *.aab
 *.ipa

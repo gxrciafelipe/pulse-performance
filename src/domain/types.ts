@@ -45,6 +45,53 @@ export type SensorState =
   | 'disconnected'
   | 'no_signal';
 
+// ─── BLE ─────────────────────────────────────────────────────────────────────
+
+export type BleAdapterState =
+  | 'unknown'
+  | 'resetting'
+  | 'unsupported'
+  | 'unauthorized'
+  | 'powered_off'
+  | 'powered_on';
+
+export type BleConnectionState =
+  | 'idle'
+  | 'scanning'
+  | 'connecting'
+  | 'discovering_services'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'bluetooth_off'
+  | 'unauthorized';
+
+export interface BleDeviceInfo {
+  id: string;
+  name: string | null;
+  rssi: number | null;
+}
+
+export interface BleServiceInfo {
+  uuid: string;
+  characteristics: BleCharacteristicInfo[];
+}
+
+export interface BleCharacteristicInfo {
+  uuid: string;
+  isReadable: boolean;
+  isNotifiable: boolean;
+  isWritable: boolean;
+}
+
+export interface ConnectedDeviceInfo {
+  device: BleDeviceInfo;
+  services: BleServiceInfo[];
+  batteryPercent: number | null;
+  hasHeartRate: boolean;
+  hasProprietaryService: boolean;
+}
+
 // ─── Samples ─────────────────────────────────────────────────────────────────
 
 export interface HrSample {
