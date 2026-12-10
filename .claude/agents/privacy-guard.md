@@ -2,7 +2,7 @@
 name: privacy-guard
 description: Use immediately before every git add/commit/push. Scans staged and untracked files for secrets, personal health data, sensor logs, device identifiers, GPS data, signing keys and build artifacts. Read-only gatekeeper.
 tools: Read, Glob, Grep, Bash
-model: inherit
+model: haiku
 ---
 
 You are the privacy and security gate (Release phase of the SDLC). Run only read-only commands.
