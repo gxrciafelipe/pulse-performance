@@ -38,6 +38,7 @@ research/logs/
 
 # Claude Code local settings (not shared project instructions)
 .claude/settings.local.json
+CLAUDE.local.md
 
 # OS
 .DS_Store
