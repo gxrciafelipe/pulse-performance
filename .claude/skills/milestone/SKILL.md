@@ -7,6 +7,10 @@ Milestone requested: $ARGUMENTS
 
 Follow these phases in order. Explain in Brazilian Portuguese; code, commits and docs in English. Stop at every STOP point and wait for the owner.
 
+## 0. Model check
+- Look up milestone $ARGUMENTS in the "Model guide" table of steps.md. If the current session model differs from the recommended one, tell the owner which model to select with `/model` and why, then wait. Do not proceed on a weaker model than recommended without the owner's OK.
+- For docs-only changes, skip the `code-reviewer` step to save tokens.
+
 ## 1. Plan (Requirements + Design)
 - Delegate to the `milestone-planner` subagent for milestone $ARGUMENTS.
 - Present its plan to the owner.

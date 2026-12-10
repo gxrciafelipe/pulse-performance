@@ -101,6 +101,26 @@ Acceptance: verified model capabilities, repeatable import or connection tests i
 - [ ] Background recording with Android foreground service, explicit notification, lifecycle/battery tests; separate privacy review.
 - [ ] Validated sport-specific metrics, GPS hardware, indoor positioning, multiple athletes, localization, optional custom hardware. No cloud or purchase without approval.
 
+## Model guide (token budget vs. quality)
+Main session model is set by the owner with `/model` (Claude cannot switch it). Subagents use the model fixed in their frontmatter: `milestone-planner` and `code-reviewer` = opus, `qa-verifier` = sonnet, `privacy-guard` = haiku.
+
+| Milestone | Main session | Why |
+|---|---|---|
+| 00 Repository and docs | sonnet | Docs and git setup only |
+| 01 Environment and skeleton | sonnet | Scaffolding, configs, CI |
+| 02 Mock dashboard | sonnet | UI work; architecture already defined |
+| 03 BLE discovery and connection | **opus** | Native permissions, lifecycle and cleanup bugs are costly |
+| 04 HR parsing and signal quality | **opus** | Binary parsing and data-honesty rules |
+| 05 Session engine and zones | **opus** | Time-weighted math and edge cases |
+| 06 SQLite and CSV | sonnet | Standard persistence; reviewer on opus catches issues |
+| 07 MVP validation and release | sonnet | Running checks and documenting results |
+| 08 Phone GPS | sonnet | Switch to opus for distance/pace filtering logic |
+| 09 HRB1 research | **opus** | Reverse-engineering hypotheses need careful reasoning |
+| 10 Garmin and sensors | sonnet | Mostly verification and docs |
+| 11 Future research | opus, planning only | Not approved for implementation |
+
+Rules of thumb: use opus whenever a fix attempt on sonnet fails twice, or for any change touching sensor parsing, quality rules or session math. Use `/clear` after each milestone and `/compact` inside long ones. Skip `code-reviewer` for docs-only changes.
+
 ## Git workflow for each milestone
 ```powershell
 git switch main
