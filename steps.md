@@ -1,6 +1,6 @@
 # Pulse Performance — implementation roadmap
 
-Status: Milestone 00 complete (2026-12-09). Milestone 01 complete (2026-12-09, owner Android smoke test confirmed). Milestone 02 implementation complete (2026-12-10); pending owner Android smoke test. All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
+Status: Milestone 00 complete (2026-12-09). Milestone 01 complete (2026-12-09, owner Android smoke test confirmed). Milestone 02 complete (2026-12-10, owner Android smoke test confirmed). Milestone 03 complete (2026-12-10, owner Android BLE test confirmed). All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
 
 ## 00 — Repository and documentation
 - [x] Created GitHub repository `pulse-performance` at https://github.com/gxrciafelipe/pulse-performance.
@@ -33,17 +33,17 @@ Acceptance: four tabs navigate, physical device or emulator UI smoke test record
 - [x] Created dark theme tokens (already in M01). Sport selector modal (10 sports). Live screen: BPM gauge (SVG arc), status badge with SIMULATED label, avg/max/time cards, trend chart (SVG line), start/end button. All in `app/(tabs)/index.tsx` + reusable components in `src/components/`.
 - [x] Deterministic mock adapter (`src/sensors/mock.ts`) with 6 scripted phases: warmup (good), steady (good), no_signal (null BPM), reconnecting, suspect (erratic), cooldown (good). `LiveSessionContext` shares session state across tabs. Mock history clearly labeled; no hardcoded values in real mode path.
 - [x] Analysis: zone distribution bars (Z1–Z5) + summary cards, reads from shared context. History: 5 mock sessions with MOCK DATA banner, export shows Milestone 06 message. Settings: maxHR input with validation, default sport selector, devices placeholder. Null BPM always shown as "—".
-- [ ] **NEEDS OWNER**: Review screenshots and test navigation, controls, sport switching and simulation on Android phone. Confirm all 4 tabs functional. Evidence: `npm run lint` ✅ `npm run typecheck` ✅ `npm test` ✅ (58 tests, 4 suites). Automated checks only; hardware verification pending.
+- [x] **OWNER CONFIRMED** (2026-12-10): Android phone test — all 4 tabs functional, navigation, controls, sport switching and simulation working. Evidence: `npm run lint` ✅ `npm run typecheck` ✅ `npm test` ✅ (58 tests, 4 suites).
 
 Commit: `feat: build interactive multisport mock dashboard` on branch `feat/02-mock-dashboard`.
 
 Acceptance: complete navigable simulated prototype; no real sensor dependency; tests for UI state changes. Commit: `feat: build interactive multisport mock dashboard`.
 
 ## 03 — BLE development build and device discovery
-- [ ] Install compatible `react-native-ble-plx` and `expo-dev-client`; configure native plugin and Android permissions per SDK (Android 12+ nearby Bluetooth scan/connect; older Android location as required). Request only necessary permissions; handle denial and disabled Bluetooth.
-- [ ] Generate/install Android development build; native changes require rebuild. Typical local commands after config: `npx expo run:android` then `npx expo start --dev-client`; verify actual environment. Do not use Expo Go for BLE.
-- [ ] Implement connection manager, scanning, device picker, connect/discover/disconnect, subscription cleanup, bounded reconnect and explicit error states. Discover actual services; do not require advertising HR UUID for every device. Disconnect nRF Connect if it occupies the sensor connection.
-- [ ] Read battery characteristic if present; optional device info. No proprietary writes.
+- [x] Install compatible `react-native-ble-plx@3.5.1` and `expo-dev-client@58.0.22`; configure native plugin in `app.json` with `isBackgroundEnabled: false`, `neverForLocation: false`. Android permissions: `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` for API 31+, `ACCESS_FINE_LOCATION` for older. Handles granted/denied/blocked and Bluetooth off. Evidence: 10 permission tests + 17 connection manager tests pass. `expo-sqlite` temporarily removed (runtime crash with New Architecture on RN 0.88; will re-add in M06). Added `react-native-safe-area-context`, `react-native-screens`, `expo-linking` (required by expo-router at runtime). Updated `react-native-svg` to 15.16.2 (RN 0.88 compatibility).
+- [x] Android development build generated via `npx expo run:android` from `D:\pulse` (short path required for Windows CMake 260-char limit). Not Expo Go. Owner confirmed app installs and runs on physical Android (2026-12-10).
+- [x] Connection manager (`src/sensors/ble/connectionManager.ts`): scan with 15s timeout, no UUID filter, dedup, connect with MTU 185/10s timeout, service discovery, bounded reconnect (3 attempts, exponential backoff 2s/4s/8s), explicit error states (idle/scanning/connecting/discovering_services/connected/reconnecting/disconnected/bluetooth_off/unauthorized). Device picker (`src/components/DevicePicker.tsx`): scan button, device list with RSSI, per-device connecting indicator, connected state with capability badges, disconnect, error card, reconnecting banner. BLE context (`src/sensors/ble/BleContext.tsx`) wraps singleton manager. Privacy: device IDs masked (last 5 chars). Owner confirmed scan/connect/disconnect with HRB1 on physical Android (2026-12-10).
+- [x] Battery level read via `batteryReader.ts` (0x2A19 uint8, base64 decode). Subscribe to notifications. Service discovery identifies HR 180D, Battery 180F, Device Info 180A, proprietary Beyond Pulse 99db3000. No proprietary writes. Battery icon (`BatteryIcon.tsx`) with SVG fill level. Owner confirmed battery reading on HRB1 (2026-12-10).
 
 Acceptance: owner confirms physical Android discovers/connects/disconnects HRB1, permissions and failure states work. CI alone cannot prove hardware. Commit: `feat: add BLE discovery and connection lifecycle`.
 

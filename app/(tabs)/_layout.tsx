@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { Colors } from '@/components/theme';
 import { LiveSessionProvider } from '@/features/live/LiveSessionContext';
+import { BleProvider } from '@/sensors/ble/BleContext';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -21,6 +22,7 @@ function makeTabIcon(name: IoniconsName, focusedName: IoniconsName) {
 
 export default function TabLayout() {
   return (
+    <BleProvider>
     <LiveSessionProvider>
     <Tabs
       screenOptions={{
@@ -50,5 +52,6 @@ export default function TabLayout() {
       />
     </Tabs>
     </LiveSessionProvider>
+    </BleProvider>
   );
 }

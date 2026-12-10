@@ -6,7 +6,9 @@ import TrendChart from '@/components/TrendChart';
 import SummaryCard from '@/components/SummaryCard';
 import SportSelector from '@/components/SportSelector';
 import StatusBadge from '@/components/StatusBadge';
+import BatteryIcon from '@/components/BatteryIcon';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
+import { useBle } from '@/sensors/ble/BleContext';
 import { computeAvgBpm, computeMaxBpm, formatDuration } from '@/domain/sessionMath';
 
 const DEFAULT_MAX_HR = 190;
@@ -26,6 +28,8 @@ export default function LiveScreen() {
     endSession,
   } = useLiveSession();
 
+  const { connectionState: bleState, connectedDeviceName, batteryPercent: bleBattery } = useBle();
+  const bleConnected = bleState === 'connected';
   const isRunning = status === 'running';
   const avgBpm = isRunning ? computeAvgBpm(samples) : null;
   const maxBpm = isRunning ? computeMaxBpm(samples) : null;
@@ -47,10 +51,16 @@ export default function LiveScreen() {
         <StatusBadge
           sensorState={sensorState}
           quality={currentQuality}
-          isSimulated
+          isSimulated={!bleConnected}
         />
-        {batteryPercent !== null && isRunning && (
-          <Text style={styles.battery}>{batteryPercent}% 🔋</Text>
+        {bleConnected && connectedDeviceName && (
+          <Text style={styles.bleLabel}>{connectedDeviceName}</Text>
+        )}
+        {(bleBattery ?? (isRunning ? batteryPercent : null)) !== null && (
+          <View style={styles.batteryRow}>
+            <BatteryIcon percent={bleBattery ?? batteryPercent ?? 0} size={14} />
+            <Text style={styles.battery}>{bleBattery ?? batteryPercent}%</Text>
+          </View>
         )}
       </View>
 
@@ -139,9 +149,19 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
+  batteryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   battery: {
     color: Colors.textSecondary,
     fontSize: FontSize.sm,
+  },
+  bleLabel: {
+    color: Colors.accent,
+    fontSize: FontSize.xs,
+    fontWeight: '600',
   },
   cardRow: {
     flexDirection: 'row',
