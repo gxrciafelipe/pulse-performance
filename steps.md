@@ -1,11 +1,11 @@
 # Pulse Performance — implementation roadmap
 
-Status: planning complete; implementation not started. All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
+Status: Milestone 00 complete (2026-12-09). Milestone 01 implementation complete; pending owner Android smoke test. All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
 
 ## 00 — Repository and documentation
-- [ ] Create a GitHub repository `pulse-performance` (private recommended; no personal logs).
-- [ ] Clone or initialize locally; add `CLAUDE.md` and `steps.md` at root, README with scope and prototype limitations, `.gitignore` for Node/Expo/builds, secrets, `.claude` local settings as appropriate, research/private logs and exports. Do not ignore shared `CLAUDE.md`.
-- [ ] Confirm git identity, remote and branch; inspect staged files; owner approves initial commit.
+- [x] Created GitHub repository `pulse-performance` at https://github.com/gxrciafelipe/pulse-performance.
+- [x] Initialized locally; added `CLAUDE.md`, `steps.md`, `README.md`, `.gitignore`, `.claude/` and `.github/` at root. Commit: `docs: initialize Pulse Performance project` (b8ae602).
+- [x] Git identity confirmed, remote set, branch main. Owner approved commit and push.
 
 For an empty GitHub repository, run in PowerShell from the local project folder (replace URL; skip init/remote if already cloned):
 ```powershell
@@ -22,10 +22,10 @@ If GitHub already has a README or commits, clone first and copy the files there;
 Acceptance: documentation visible on GitHub; clean git status; no private sensor identifiers or logs. Commit: `docs: initialize Pulse Performance project`.
 
 ## 01 — Environment and app skeleton
-- [ ] Inspect Windows environment: Node/npm, Git, Android Studio SDK, JDK compatible with Expo SDK; physical Android with USB debugging or supported wireless debugging. Verify official setup docs and record chosen versions. If PowerShell blocks npm.ps1, use `npm.cmd`/`npx.cmd` or Command Prompt instead of weakening system security.
-- [ ] Bootstrap Expo TypeScript app with Router without overwriting existing docs or creating a nested git repo. Use a temporary scaffold if necessary; review merge. Install dependencies and lockfile. Set app name and owner-approved Android application ID.
-- [ ] Establish theme, route placeholders for Live/Analysis/History/Settings and scripts for lint/typecheck/test. Configure CI for these commands. Confirm app opens on Android; Expo Go is okay for purely visual scaffolding only.
-- [ ] Document exact run/build commands and environment in README.
+- [x] Inspected environment: Node 24.11.0, npm 11.6.1, Git 2.56.1, JDK 21.0.9 LTS — all compatible with Expo SDK 58. Android Studio not in PATH (Expo Go sufficient for this milestone). Documented in README.
+- [x] Bootstrapped Expo TypeScript app with Router via manual file creation (no nested git repo). npm install + npx expo install. package-lock.json committed. applicationId: `com.pulseperformance.app`. Expo SDK 58, React 19.3.0, React Native 0.88.2, TypeScript 6.x.
+- [x] Dark theme tokens in `src/components/theme.ts`. Route placeholders (Live, Analysis, History, Settings) in `app/(tabs)/`. Tab icons via `@expo/vector-icons` Ionicons. `npm run lint` ✅ `npm run typecheck` ✅ `npm test` ✅ (9 tests). CI in `.github/workflows/ci.yml`. Android Expo Go smoke test: ✅ owner confirmed 4 tabs visible and navigable (2026-12-09).
+- [x] README updated with run/build commands and environment version table.
 
 Acceptance: four tabs navigate, physical device or emulator UI smoke test recorded, CI checks pass. Commit: `chore: bootstrap Android Expo app and CI`.
 
