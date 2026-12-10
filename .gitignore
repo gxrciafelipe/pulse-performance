@@ -1,0 +1,42 @@
+# Node / npm
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Expo / React Native
+.expo/
+dist/
+build/
+android/app/build/
+ios/build/
+*.apk
+*.aab
+*.ipa
+
+# Signing keys — never commit
+*.jks
+*.keystore
+*.p12
+google-services.json
+
+# TypeScript
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Research / private sensor logs and exports
+research/private/
+research/logs/
+*.csv
+!docs/**/*.csv
+
+# Claude Code local settings (not shared project instructions)
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
