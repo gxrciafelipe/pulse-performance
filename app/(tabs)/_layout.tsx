@@ -1,7 +1,9 @@
+import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { Colors } from '@/components/theme';
+import { LiveSessionProvider } from '@/features/live/LiveSessionContext';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -19,6 +21,7 @@ function makeTabIcon(name: IoniconsName, focusedName: IoniconsName) {
 
 export default function TabLayout() {
   return (
+    <LiveSessionProvider>
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: Colors.background },
@@ -46,5 +49,6 @@ export default function TabLayout() {
         options={{ title: 'Settings', tabBarIcon: makeTabIcon('settings-outline', 'settings') }}
       />
     </Tabs>
+    </LiveSessionProvider>
   );
 }
