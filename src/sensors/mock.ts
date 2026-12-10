@@ -1,0 +1,166 @@
+/**
+ * Deterministic mock sensor adapter.
+ *
+ * Simulates a heart rate sensor going through a scripted scenario:
+ *   Phase 0 (0–30s):  connected, good quality, BPM 65→130 (warmup)
+ *   Phase 1 (30–60s): connected, good quality, BPM steady ~130
+ *   Phase 2 (60–70s): no_signal (contact lost)
+ *   Phase 3 (70–80s): reconnecting
+ *   Phase 4 (80–90s): connected, suspect quality, erratic values
+ *   Phase 5 (90s+):   connected, good quality, BPM 130→80 (cooldown)
+ *
+ * All samples are labeled source: 'mock'. Simulated mode must be shown clearly.
+ */
+
+import type { HrSample, SensorState } from '../domain/types';
+import type {
+  SensorAdapter,
+  SensorCapabilities,
+  SensorStateListener,
+  HrSampleListener,
+  BatteryListener,
+} from './contracts';
+
+const SAMPLE_INTERVAL_MS = 1000;
+
+interface Phase {
+  startS: number;
+  endS: number;
+  state: SensorState;
+  quality: HrSample['quality'];
+  bpmFn: (elapsedS: number) => number | null;
+}
+
+const PHASES: Phase[] = [
+  {
+    startS: 0, endS: 30,
+    state: 'connected', quality: 'good',
+    bpmFn: (s) => Math.round(65 + (s / 30) * 65 + 5 * Math.sin(s * 0.5)),
+  },
+  {
+    startS: 30, endS: 60,
+    state: 'connected', quality: 'good',
+    bpmFn: (s) => Math.round(130 + 8 * Math.sin(s * 0.3)),
+  },
+  {
+    startS: 60, endS: 70,
+    state: 'no_signal', quality: 'unavailable',
+    bpmFn: () => null,
+  },
+  {
+    startS: 70, endS: 80,
+    state: 'reconnecting', quality: 'unknown',
+    bpmFn: () => null,
+  },
+  {
+    startS: 80, endS: 90,
+    state: 'connected', quality: 'suspect',
+    bpmFn: (s) => Math.round(130 + 30 * Math.sin(s * 2.0)),
+  },
+  {
+    startS: 90, endS: Infinity,
+    state: 'connected', quality: 'good',
+    bpmFn: (s) => Math.round(130 - ((s - 90) / 60) * 50 + 5 * Math.sin(s * 0.4)),
+  },
+];
+
+function getPhase(elapsedS: number): Phase {
+  for (const phase of PHASES) {
+    if (elapsedS >= phase.startS && elapsedS < phase.endS) {
+      return phase;
+    }
+  }
+  return PHASES[PHASES.length - 1];
+}
+
+export class MockSensorAdapter implements SensorAdapter {
+  readonly id = 'mock-sensor-01';
+  readonly displayName = 'Mock Sensor (Simulated)';
+  readonly source = 'mock' as const;
+  readonly capabilities: SensorCapabilities = {
+    heartRate: true,
+    battery: true,
+    rrIntervals: false,
+  };
+
+  private _state: SensorState = 'idle';
+  private _batteryPercent: number | null = 72;
+  private _intervalId: ReturnType<typeof setInterval> | null = null;
+  private _startTimeMs: number | null = null;
+
+  private _stateListeners: Set<SensorStateListener> = new Set();
+  private _sampleListeners: Set<HrSampleListener> = new Set();
+  private _batteryListeners: Set<BatteryListener> = new Set();
+
+  get state(): SensorState { return this._state; }
+  get batteryPercent(): number | null { return this._batteryPercent; }
+
+  start(): void {
+    if (this._intervalId !== null) return;
+
+    this._startTimeMs = Date.now();
+    this._emitState('connecting');
+
+    setTimeout(() => {
+      if (this._startTimeMs === null) return;
+      this._emitState('connected');
+      this._tick();
+      this._intervalId = setInterval(() => this._tick(), SAMPLE_INTERVAL_MS);
+    }, 500);
+  }
+
+  stop(): void {
+    if (this._intervalId !== null) {
+      clearInterval(this._intervalId);
+      this._intervalId = null;
+    }
+    this._startTimeMs = null;
+    this._emitState('idle');
+  }
+
+  onStateChange(listener: SensorStateListener): () => void {
+    this._stateListeners.add(listener);
+    return () => this._stateListeners.delete(listener);
+  }
+
+  onSample(listener: HrSampleListener): () => void {
+    this._sampleListeners.add(listener);
+    return () => this._sampleListeners.delete(listener);
+  }
+
+  onBattery(listener: BatteryListener): () => void {
+    this._batteryListeners.add(listener);
+    return () => this._batteryListeners.delete(listener);
+  }
+
+  private _tick(): void {
+    if (this._startTimeMs === null) return;
+
+    const nowMs = Date.now();
+    const elapsedMs = nowMs - this._startTimeMs;
+    const elapsedS = elapsedMs / 1000;
+
+    const phase = getPhase(elapsedS);
+
+    if (phase.state !== this._state) {
+      this._emitState(phase.state);
+    }
+
+    const bpm = phase.bpmFn(elapsedS);
+
+    const sample: HrSample = {
+      elapsedMs,
+      timestampMs: nowMs,
+      bpm,
+      quality: phase.quality,
+      source: 'mock',
+    };
+
+    this._sampleListeners.forEach(l => l(sample));
+  }
+
+  private _emitState(state: SensorState): void {
+    this._state = state;
+    this._stateListeners.forEach(l => l(state));
+  }
+}

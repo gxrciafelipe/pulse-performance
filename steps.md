@@ -1,6 +1,6 @@
 # Pulse Performance — implementation roadmap
 
-Status: Milestone 00 complete (2026-12-09). Milestone 01 implementation complete; pending owner Android smoke test. All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
+Status: Milestone 00 complete (2026-12-09). Milestone 01 complete (2026-12-09, owner Android smoke test confirmed). Milestone 02 implementation complete (2026-12-10); pending owner Android smoke test. All checkboxes require actual evidence. Work one milestone at a time; review and approve before moving on. See `CLAUDE.md` for permanent constraints and protocol evidence.
 
 ## 00 — Repository and documentation
 - [x] Created GitHub repository `pulse-performance` at https://github.com/gxrciafelipe/pulse-performance.
@@ -30,10 +30,12 @@ Acceptance: documentation visible on GitHub; clean git status; no private sensor
 Acceptance: four tabs navigate, physical device or emulator UI smoke test recorded, CI checks pass. Commit: `chore: bootstrap Android Expo app and CI`.
 
 ## 02 — Interactive visual prototype (no real BLE yet)
-- [ ] Create dark theme, sport selector (football, basketball, tennis, running, walking, cycling, spinning, strength, volleyball, free training), live gauge, HR trend, summary cards, start/end controls and settings.
-- [ ] Implement deterministic mock adapter with simulated normal/suspect/no-signal/disconnected states, realistic timer and sample history. Mock history clearly marked; no hardcoded mock values in live mode.
-- [ ] Analysis view for zone distribution and summary; History and Settings mock flows; show unavailable metrics as N/A. Keep UI responsive, accessible, sport-specific capability-aware.
-- [ ] Owner reviews screenshots and tests navigation, controls, sport switching and simulation on phone.
+- [x] Created dark theme tokens (already in M01). Sport selector modal (10 sports). Live screen: BPM gauge (SVG arc), status badge with SIMULATED label, avg/max/time cards, trend chart (SVG line), start/end button. All in `app/(tabs)/index.tsx` + reusable components in `src/components/`.
+- [x] Deterministic mock adapter (`src/sensors/mock.ts`) with 6 scripted phases: warmup (good), steady (good), no_signal (null BPM), reconnecting, suspect (erratic), cooldown (good). `LiveSessionContext` shares session state across tabs. Mock history clearly labeled; no hardcoded values in real mode path.
+- [x] Analysis: zone distribution bars (Z1–Z5) + summary cards, reads from shared context. History: 5 mock sessions with MOCK DATA banner, export shows Milestone 06 message. Settings: maxHR input with validation, default sport selector, devices placeholder. Null BPM always shown as "—".
+- [ ] **NEEDS OWNER**: Review screenshots and test navigation, controls, sport switching and simulation on Android phone. Confirm all 4 tabs functional. Evidence: `npm run lint` ✅ `npm run typecheck` ✅ `npm test` ✅ (58 tests, 4 suites). Automated checks only; hardware verification pending.
+
+Commit: `feat: build interactive multisport mock dashboard` on branch `feat/02-mock-dashboard`.
 
 Acceptance: complete navigable simulated prototype; no real sensor dependency; tests for UI state changes. Commit: `feat: build interactive multisport mock dashboard`.
 
