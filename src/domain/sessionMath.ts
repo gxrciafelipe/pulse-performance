@@ -2,7 +2,7 @@
  * Session-level statistics.
  *
  * Rules per CLAUDE.md:
- * - Average: arithmetic mean of eligible (good-quality, non-null) BPM values.
+ * - Average: arithmetic mean of eligible (consistent-quality, non-null) BPM values.
  * - Max: highest BPM among eligible samples; a high value alone is not an error.
  * - Unknown-quality gaps excluded from zone time (not interpolated).
  * - Empty sessions and sessions with no eligible samples return null for avg/max.
@@ -13,7 +13,7 @@ import { computeZoneDistribution } from './zones';
 
 /** Returns arithmetic mean of eligible BPM values, or null if none. */
 export function computeAvgBpm(samples: HrSample[]): number | null {
-  const eligible = samples.filter(s => s.quality === 'good' && s.bpm !== null);
+  const eligible = samples.filter(s => s.quality === 'consistent' && s.bpm !== null);
   if (eligible.length === 0) return null;
   const sum = eligible.reduce((acc, s) => acc + (s.bpm as number), 0);
   return Math.round(sum / eligible.length);
@@ -21,16 +21,16 @@ export function computeAvgBpm(samples: HrSample[]): number | null {
 
 /** Returns max BPM among eligible samples, or null if none. */
 export function computeMaxBpm(samples: HrSample[]): number | null {
-  const eligible = samples.filter(s => s.quality === 'good' && s.bpm !== null);
+  const eligible = samples.filter(s => s.quality === 'consistent' && s.bpm !== null);
   if (eligible.length === 0) return null;
   return Math.max(...eligible.map(s => s.bpm as number));
 }
 
-/** Fraction of samples with good quality (0–1). */
-export function computeGoodCoverage(samples: HrSample[]): number {
+/** Fraction of samples with consistent quality (0–1). */
+export function computeConsistentCoverage(samples: HrSample[]): number {
   if (samples.length === 0) return 0;
-  const good = samples.filter(s => s.quality === 'good').length;
-  return good / samples.length;
+  const consistent = samples.filter(s => s.quality === 'consistent').length;
+  return consistent / samples.length;
 }
 
 /**
@@ -53,7 +53,7 @@ export function computeSessionStats(session: Session, maxHR: number): SessionSta
     maxBpm: computeMaxBpm(samples),
     durationMs,
     zones: computeZoneDistribution(samples, maxHR),
-    goodCoverage: computeGoodCoverage(samples),
+    consistentCoverage: computeConsistentCoverage(samples),
   };
 }
 

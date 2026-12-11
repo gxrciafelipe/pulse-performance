@@ -62,7 +62,10 @@ describe('computeZoneDistribution', () => {
     elapsedMs,
     timestampMs: Date.now(),
     bpm,
-    quality: 'good',
+    quality: 'consistent',
+    reasons: [],
+    rrMs: null,
+    contact: null,
     source: 'mock',
   });
 
@@ -71,6 +74,9 @@ describe('computeZoneDistribution', () => {
     timestampMs: Date.now(),
     bpm,
     quality: 'suspect',
+    reasons: [],
+    rrMs: null,
+    contact: null,
     source: 'mock',
   });
 
@@ -106,7 +112,7 @@ describe('computeZoneDistribution', () => {
 
   test('excludes null bpm intervals', () => {
     const samples: HrSample[] = [
-      { elapsedMs: 0, timestampMs: 0, bpm: null, quality: 'unavailable', source: 'mock' },
+      { elapsedMs: 0, timestampMs: 0, bpm: null, quality: 'unavailable', reasons: [], rrMs: null, contact: null, source: 'mock' },
       makeGoodSample(1000, 160),
     ];
     const result = computeZoneDistribution(samples, MAX_HR);

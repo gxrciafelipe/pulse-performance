@@ -292,6 +292,134 @@ describe('BleConnectionManager', () => {
     });
   });
 
+  describe('heart rate notifications', () => {
+    const HR_SERVICE = '0000180d-0000-1000-8000-00805f9b34fb';
+    const HR_CHAR = '00002a37-0000-1000-8000-00805f9b34fb';
+    let hrCallback: ((error: { message: string } | null, char: { value: string | null } | null) => void) | null;
+    let onDisconnectedCb: ((error: Error | null, dev: unknown) => void) | null;
+    const hrSubscription = { remove: jest.fn() };
+
+    const makeHrDevice = () => ({
+      id: 'test-device',
+      name: 'HRB1',
+      localName: 'HRB1',
+      rssi: -50,
+      discoverAllServicesAndCharacteristics: jest.fn().mockResolvedValue(undefined),
+      services: jest.fn().mockResolvedValue([]),
+      characteristicsForService: jest.fn().mockResolvedValue([]),
+      readCharacteristicForService: jest.fn().mockResolvedValue({ value: null }),
+      writeCharacteristicWithResponseForService: jest.fn(),
+      writeCharacteristicWithoutResponseForService: jest.fn(),
+      monitorCharacteristicForService: jest.fn(
+        (_svc: string, _char: string, cb: typeof hrCallback) => {
+          hrCallback = cb;
+          return hrSubscription;
+        },
+      ),
+      onDisconnected: jest.fn((cb: typeof onDisconnectedCb) => {
+        onDisconnectedCb = cb;
+        return mockSubscription;
+      }),
+    });
+
+    let device: ReturnType<typeof makeHrDevice>;
+
+    beforeEach(() => {
+      hrCallback = null;
+      onDisconnectedCb = null;
+      device = makeHrDevice();
+      mockManager.connectToDevice.mockResolvedValue(device);
+    });
+
+    it('subscribes only to the standard HR measurement characteristic', async () => {
+      await manager.connectToDevice('test-device');
+      expect(device.monitorCharacteristicForService).toHaveBeenCalledTimes(1);
+      expect(device.monitorCharacteristicForService).toHaveBeenCalledWith(
+        HR_SERVICE, HR_CHAR, expect.any(Function),
+      );
+    });
+
+    it('never writes to any characteristic', async () => {
+      await manager.connectToDevice('test-device');
+      hrCallback!(null, { value: 'Fks0Aw==' });
+      expect(device.writeCharacteristicWithResponseForService).not.toHaveBeenCalled();
+      expect(device.writeCharacteristicWithoutResponseForService).not.toHaveBeenCalled();
+    });
+
+    it('forwards raw bytes with UTC and monotonic timestamps', async () => {
+      const listener = jest.fn();
+      manager.onHrPacket(listener);
+      await manager.connectToDevice('test-device');
+
+      hrCallback!(null, { value: 'Fks0Aw==' }); // 16 4B 34 03
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      const packet = listener.mock.calls[0][0];
+      expect(Array.from(packet.bytes)).toEqual([0x16, 0x4b, 0x34, 0x03]);
+      expect(typeof packet.receivedAtUtcMs).toBe('number');
+      expect(typeof packet.receivedAtMonotonicMs).toBe('number');
+    });
+
+    it('does not subscribe when the device has no HR service', async () => {
+      const { discoverServices } = jest.requireMock('../serviceDiscovery');
+      discoverServices.mockResolvedValueOnce({
+        services: [], hasHeartRate: false, hasBattery: false,
+        hasDeviceInfo: false, hasProprietaryService: false,
+      });
+      await manager.connectToDevice('test-device');
+      expect(device.monitorCharacteristicForService).not.toHaveBeenCalled();
+    });
+
+    it('removes the HR subscription on user disconnect', async () => {
+      await manager.connectToDevice('test-device');
+      await manager.disconnect();
+      expect(hrSubscription.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the HR subscription when the device drops', async () => {
+      jest.useFakeTimers();
+      await manager.connectToDevice('test-device');
+      onDisconnectedCb!(null, null);
+      expect(hrSubscription.remove).toHaveBeenCalledTimes(1);
+      jest.useRealTimers();
+    });
+
+    it('removes the HR subscription when Bluetooth turns off', async () => {
+      await manager.connectToDevice('test-device');
+      stateChangeCallback?.('PoweredOff');
+      expect(hrSubscription.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the HR subscription on destroy', async () => {
+      await manager.connectToDevice('test-device');
+      manager.destroy();
+      expect(hrSubscription.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores packets and errors after unsubscribe', async () => {
+      const packetListener = jest.fn();
+      const errorListener = jest.fn();
+      manager.onHrPacket(packetListener);
+      manager.onError(errorListener);
+      await manager.connectToDevice('test-device');
+      await manager.disconnect();
+
+      hrCallback!({ message: 'Operation was cancelled' }, null);
+      hrCallback!(null, { value: 'Fks0Aw==' });
+
+      expect(packetListener).not.toHaveBeenCalled();
+      expect(errorListener).not.toHaveBeenCalled();
+    });
+
+    it('reports notification errors while subscribed', async () => {
+      const errorListener = jest.fn();
+      manager.onError(errorListener);
+      await manager.connectToDevice('test-device');
+      hrCallback!({ message: 'boom' }, null);
+      expect(errorListener).toHaveBeenCalledWith(expect.stringContaining('Heart rate notifications failed'));
+    });
+  });
+
   describe('reconnect', () => {
     let disconnectCallback: ((error: Error | null, dev: unknown) => void) | null = null;
     const makeDevice = () => ({
@@ -452,6 +580,7 @@ describe('BleConnectionManager', () => {
       expect(mockManager.connectToDevice).toHaveBeenCalledTimes(1);
       expect(manager.connectionState).toBe('idle');
     });
+
     it('pauses while Bluetooth is off and reconnects when it powers back on', async () => {
       mockManager.connectToDevice.mockResolvedValue(makeDevice());
       await manager.connectToDevice('test-device');
@@ -554,6 +683,28 @@ describe('BleConnectionManager', () => {
       const unsub = manager.onStateChange(listener);
       unsub();
       stateChangeCallback?.('PoweredOff');
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('does not deliver HR packets after destroy', async () => {
+      let hrCb: ((e: null, c: { value: string }) => void) | null = null;
+      mockManager.connectToDevice.mockResolvedValue({
+        id: 'test-device', name: 'HRB1', localName: 'HRB1', rssi: -50,
+        discoverAllServicesAndCharacteristics: jest.fn().mockResolvedValue(undefined),
+        services: jest.fn().mockResolvedValue([]),
+        characteristicsForService: jest.fn().mockResolvedValue([]),
+        readCharacteristicForService: jest.fn().mockResolvedValue({ value: null }),
+        monitorCharacteristicForService: jest.fn((_s: string, _c: string, cb: typeof hrCb) => {
+          hrCb = cb;
+          return { remove: jest.fn() };
+        }),
+        onDisconnected: jest.fn().mockReturnValue(mockSubscription),
+      });
+      const listener = jest.fn();
+      manager.onHrPacket(listener);
+      await manager.connectToDevice('test-device');
+      manager.destroy();
+      hrCb!(null, { value: 'Fks0Aw==' });
       expect(listener).not.toHaveBeenCalled();
     });
   });

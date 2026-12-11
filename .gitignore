@@ -25,6 +25,9 @@ google-services.json
 # TypeScript
 *.tsbuildinfo
 
+# Test coverage reports
+coverage/
+
 # Environment and secrets
 .env
 .env.*

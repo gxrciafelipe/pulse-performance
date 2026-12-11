@@ -32,8 +32,46 @@ export const SPORTS: { value: Sport; label: string }[] = [
 
 // ─── Signal quality ──────────────────────────────────────────────────────────
 
-/** Quality states from CLAUDE.local.md */
-export type SignalQuality = 'good' | 'suspect' | 'unavailable' | 'unknown';
+/**
+ * Quality states from CLAUDE.local.md. 'consistent' means "apparently
+ * consistent": no provisional heuristic fired. It is not a claim of accuracy.
+ */
+export type SignalQuality = 'consistent' | 'suspect' | 'unavailable' | 'unknown';
+
+/**
+ * Why a sample received its quality. Experimental heuristics, not clinical rules.
+ * - malformed: packet could not be decoded
+ * - zero_bpm: sensor reported 0 BPM (treated as unavailable, never as a real value)
+ * - null_bpm: no BPM value for another reason
+ * - stale: no fresh packet within the freshness timeout (gap marker)
+ * - not_connected: sensor not connected (gap marker)
+ * - no_contact: sensor reports contact supported but not detected (value kept, suspect)
+ * - rr_repeated_4000: repeated ~4000 ms RR values (observed near signal loss)
+ * - rr_bpm_mismatch: sustained mismatch between RR-derived HR and reported HR
+ * - abrupt_change: BPM jumped more than the configured limit in a short time
+ * - above_configured_limit: BPM above an optional, owner-configured limit
+ * - no_cross_check: no RR and no contact support, nothing to cross-check against
+ * - rr_anomaly: RR field present but irregular (flag without data, odd byte, zero RR)
+ */
+export type QualityReason =
+  | 'malformed'
+  | 'zero_bpm'
+  | 'null_bpm'
+  | 'stale'
+  | 'not_connected'
+  | 'no_contact'
+  | 'rr_repeated_4000'
+  | 'rr_bpm_mismatch'
+  | 'abrupt_change'
+  | 'above_configured_limit'
+  | 'no_cross_check'
+  | 'rr_anomaly';
+
+/** Contact status per Bluetooth SIG Heart Rate Measurement flags bits 1–2. */
+export type HrContactStatus = 'unsupported' | 'not_detected' | 'detected';
+
+/** Origin of samples. Mock and BLE data must never silently mix. */
+export type SampleSource = 'mock' | 'ble';
 
 // ─── Sensor state ────────────────────────────────────────────────────────────
 
@@ -95,15 +133,24 @@ export interface ConnectedDeviceInfo {
 // ─── Samples ─────────────────────────────────────────────────────────────────
 
 export interface HrSample {
-  /** Monotonic elapsed ms from session start */
+  /** Monotonic elapsed ms from adapter start */
   elapsedMs: number;
-  /** UTC timestamp (ms since epoch) */
+  /** UTC timestamp (ms since epoch) when the sample was received */
   timestampMs: number;
   /** BPM value; null means unavailable — never fabricate */
   bpm: number | null;
   quality: SignalQuality;
-  /** 'mock' | 'ble' | future sources */
-  source: 'mock' | 'ble';
+  /** Reasons behind the quality; empty when nothing notable */
+  reasons: QualityReason[];
+  /**
+   * Measured RR intervals in ms from this packet.
+   * null = the source does not provide RR; [] = source may provide RR but none in this sample.
+   * Never derived from BPM.
+   */
+  rrMs: number[] | null;
+  /** Contact status reported by the sensor; null when not applicable (mock, gap markers) */
+  contact: HrContactStatus | null;
+  source: SampleSource;
 }
 
 // ─── Session ─────────────────────────────────────────────────────────────────
@@ -113,7 +160,7 @@ export type SessionStatus = 'idle' | 'running' | 'ended';
 export interface Session {
   id: string;
   sport: Sport;
-  source: 'mock' | 'ble';
+  source: SampleSource;
   startedAt: number; // UTC ms
   endedAt: number | null;
   durationMs: number | null;
@@ -144,6 +191,6 @@ export interface SessionStats {
   maxBpm: number | null;
   durationMs: number;
   zones: ZoneDistribution;
-  /** Fraction of samples with good quality (0–1) */
-  goodCoverage: number;
+  /** Fraction of samples with apparently consistent quality (0–1), by sample count */
+  consistentCoverage: number;
 }

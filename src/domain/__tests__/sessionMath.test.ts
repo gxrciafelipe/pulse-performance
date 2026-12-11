@@ -1,7 +1,7 @@
 import {
   computeAvgBpm,
   computeMaxBpm,
-  computeGoodCoverage,
+  computeConsistentCoverage,
   computeSessionStats,
   formatDuration,
 } from '../sessionMath';
@@ -11,7 +11,10 @@ const makeGood = (bpm: number, elapsedMs = 0): HrSample => ({
   elapsedMs,
   timestampMs: 0,
   bpm,
-  quality: 'good',
+  quality: 'consistent',
+  reasons: [],
+  rrMs: null,
+  contact: null,
   source: 'mock',
 });
 
@@ -20,6 +23,9 @@ const makeSuspect = (bpm: number, elapsedMs = 0): HrSample => ({
   timestampMs: 0,
   bpm,
   quality: 'suspect',
+  reasons: [],
+  rrMs: null,
+  contact: null,
   source: 'mock',
 });
 
@@ -28,6 +34,9 @@ const makeNull = (elapsedMs = 0): HrSample => ({
   timestampMs: 0,
   bpm: null,
   quality: 'unavailable',
+  reasons: [],
+  rrMs: null,
+  contact: null,
   source: 'mock',
 });
 
@@ -79,17 +88,17 @@ describe('computeMaxBpm', () => {
   });
 });
 
-describe('computeGoodCoverage', () => {
+describe('computeConsistentCoverage', () => {
   test('empty array returns 0', () => {
-    expect(computeGoodCoverage([])).toBe(0);
+    expect(computeConsistentCoverage([])).toBe(0);
   });
 
   test('all good returns 1', () => {
-    expect(computeGoodCoverage([makeGood(80), makeGood(90)])).toBe(1);
+    expect(computeConsistentCoverage([makeGood(80), makeGood(90)])).toBe(1);
   });
 
   test('half good returns 0.5', () => {
-    expect(computeGoodCoverage([makeGood(80), makeSuspect(90)])).toBe(0.5);
+    expect(computeConsistentCoverage([makeGood(80), makeSuspect(90)])).toBe(0.5);
   });
 });
 
@@ -110,7 +119,7 @@ describe('computeSessionStats', () => {
     expect(stats.avgBpm).toBeNull();
     expect(stats.maxBpm).toBeNull();
     expect(stats.durationMs).toBe(0);
-    expect(stats.goodCoverage).toBe(0);
+    expect(stats.consistentCoverage).toBe(0);
   });
 
   test('uses endedAt - startedAt for duration', () => {

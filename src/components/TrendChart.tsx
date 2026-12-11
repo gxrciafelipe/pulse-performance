@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Line, Text as SvgText } from 'react-native-svg';
 import { Colors, FontSize } from './theme';
+import { strings } from '../strings';
 import type { HrSample } from '../domain/types';
 
 interface TrendChartProps {
@@ -13,10 +14,41 @@ interface TrendChartProps {
 
 const PADDING = { top: 8, right: 8, bottom: 24, left: 32 };
 
+const GAP_THRESHOLD_MS = 5000;
+
+function isEligible(s: HrSample): boolean {
+  return s.quality === 'consistent' && s.bpm !== null;
+}
+
 /**
- * Line chart of BPM over elapsed time.
- * Only plots good-quality samples; gaps are shown as breaks in the line.
- * Shows "—" for no data. No interpolation across gaps.
+ * Splits samples into runs of consecutive eligible samples. Any ineligible
+ * sample (null, suspect, unavailable, unknown) or a time gap > 5 s ends a run,
+ * so the line is never drawn across missing or doubtful data.
+ */
+export function buildTrendSegments(samples: HrSample[]): HrSample[][] {
+  const segments: HrSample[][] = [];
+  let current: HrSample[] = [];
+  for (const s of samples) {
+    if (!isEligible(s)) {
+      if (current.length > 0) segments.push(current);
+      current = [];
+      continue;
+    }
+    const prev = current[current.length - 1];
+    if (prev && s.elapsedMs - prev.elapsedMs > GAP_THRESHOLD_MS) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(s);
+  }
+  if (current.length > 0) segments.push(current);
+  return segments;
+}
+
+/**
+ * Line chart of BPM over elapsed time (no ECG waveform).
+ * Only plots apparently consistent samples; gaps are shown as breaks.
+ * No interpolation across gaps.
  */
 export default function TrendChart({
   samples,
@@ -27,12 +59,14 @@ export default function TrendChart({
   const plotW = width - PADDING.left - PADDING.right;
   const plotH = height - PADDING.top - PADDING.bottom;
 
-  const eligible = samples.filter(s => s.quality === 'good' && s.bpm !== null);
+  const eligible = samples.filter(isEligible);
+  const segments = buildTrendSegments(samples);
 
-  if (eligible.length < 2) {
+  // Need at least one drawable segment (2+ consecutive eligible samples).
+  if (!segments.some(seg => seg.length >= 2)) {
     return (
       <View style={[styles.empty, { width, height }]}>
-        <Text style={styles.emptyText}>No trend data yet</Text>
+        <Text style={styles.emptyText}>{strings.trend.empty}</Text>
       </View>
     );
   }
@@ -54,21 +88,6 @@ export default function TrendChart({
     return PADDING.top + (1 - (bpm - minBpm) / bpmRange) * plotH;
   }
 
-  // Build path segments: break on gaps > 5 seconds
-  const GAP_THRESHOLD_MS = 5000;
-  const segments: HrSample[][] = [];
-  let current: HrSample[] = [eligible[0]];
-
-  for (let i = 1; i < eligible.length; i++) {
-    const gap = eligible[i].elapsedMs - eligible[i - 1].elapsedMs;
-    if (gap > GAP_THRESHOLD_MS) {
-      segments.push(current);
-      current = [];
-    }
-    current.push(eligible[i]);
-  }
-  segments.push(current);
-
   const pathD = segments
     .filter(seg => seg.length >= 2)
     .map(seg => {
@@ -85,7 +104,7 @@ export default function TrendChart({
   ];
 
   return (
-    <View accessible accessibilityLabel="Heart rate trend chart">
+    <View accessible accessibilityLabel={strings.trend.a11y}>
       <Svg width={width} height={height}>
         {/* Y-axis grid lines and labels */}
         {yLabels.map(({ bpm, y }) => (

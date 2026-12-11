@@ -6,7 +6,7 @@ Android-first, local-first, multi-sport performance monitoring prototype. It sta
 
 ## Status
 
-Milestone 01 complete: Expo skeleton with four tabs, dark theme, TypeScript strict, lint/typecheck/test CI all passing. See [`steps.md`](steps.md) for the full milestone roadmap.
+Milestones 00–03 complete (skeleton, mock dashboard, BLE discovery/connection). Milestone 04 (heart rate decoding and signal quality) in progress. See [`steps.md`](steps.md) for the full milestone roadmap.
 
 ## Scope (MVP)
 
@@ -24,6 +24,15 @@ Out of MVP scope: GPS, HRV, proprietary sensor metrics, Garmin import, backgroun
 - BLE requires a development build; Expo Go cannot run it.
 - Signal quality heuristics are experimental, not clinical.
 - No data leaves the phone unless the user exports it.
+
+### Heart rate decoding and quality (Milestone 04)
+
+- Heart Rate Measurement (0x2A37) is decoded per the Bluetooth SIG layout (`src/sensors/ble/heartRateMeasurement.ts`). RR intervals are shown only when the sensor sends them; they are never derived from BPM.
+- 0 BPM is treated as unavailable, never as a real value. High BPM alone is not marked as an error, and the displayed value is never clamped.
+- Quality labels (`Apparently consistent`, `Suspect`, `Unavailable`, `Unknown`) come from provisional, configurable heuristics in `src/domain/signalQuality.ts`: repeated ~4000 ms RR, sustained mismatch between RR-derived HR and reported HR, abrupt changes, stale data and malformed packets. Thresholds are starting guesses; they will produce false positives and misses.
+- A sensor reporting "contact detected" does not prove skin contact. Some straps keep that flag set off-body.
+- Coverage is counted per sample for now; time-weighted coverage arrives with the session engine.
+- If the sensor stops sending or disconnects, the gauge shows a dash. A BLE session never falls back to simulated data, and a simulated session is always labeled SIMULATED.
 
 ## Development environment
 

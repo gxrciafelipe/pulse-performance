@@ -11,15 +11,27 @@ import type { BleAdapterState, BleConnectionState, BleDeviceInfo } from '../../d
 import { requestBlePermissions } from '../permissions';
 import { discoverServices, type DiscoveryResult } from './serviceDiscovery';
 import { readBatteryLevel, subscribeBattery } from './batteryReader';
+import { subscribeHeartRate } from './heartRateMonitor';
+import { systemClock, type Clock } from '../clock';
 
 const SCAN_TIMEOUT_MS = 15_000;
 const MAX_RECONNECT_ATTEMPTS = 3;
 const RECONNECT_BASE_MS = 2_000;
 
+/** Raw Heart Rate Measurement notification with receive timestamps. */
+export interface HrPacket {
+  bytes: Uint8Array;
+  /** UTC ms since epoch */
+  receivedAtUtcMs: number;
+  /** Monotonic ms (arbitrary origin, see Clock) */
+  receivedAtMonotonicMs: number;
+}
+
 type StateListener = (state: BleConnectionState) => void;
 type DeviceFoundListener = (device: BleDeviceInfo) => void;
 type BatteryUpdateListener = (percent: number) => void;
 type ErrorListener = (message: string) => void;
+type HrPacketListener = (packet: HrPacket) => void;
 
 function mapAdapterState(state: State): BleAdapterState {
   switch (state) {
@@ -53,17 +65,22 @@ export class BleConnectionManager {
 
   private _subscriptions: Subscription[] = [];
   private _batteryUnsubscribe: (() => void) | null = null;
+  private _hrUnsubscribe: (() => void) | null = null;
   private _disconnectSubscription: Subscription | null = null;
 
   private _stateListeners = new Set<StateListener>();
   private _deviceFoundListeners = new Set<DeviceFoundListener>();
   private _batteryListeners = new Set<BatteryUpdateListener>();
   private _errorListeners = new Set<ErrorListener>();
+  private _hrPacketListeners = new Set<HrPacketListener>();
 
   // Track discovered devices during scan to avoid duplicates
   private _discoveredDevices = new Map<string, BleDeviceInfo>();
 
-  constructor() {
+  private readonly _clock: Clock;
+
+  constructor(clock: Clock = systemClock) {
+    this._clock = clock;
     this._manager = new BleManager();
 
     const sub = this._manager.onStateChange((state) => {
@@ -109,6 +126,12 @@ export class BleConnectionManager {
   onError(listener: ErrorListener): () => void {
     this._errorListeners.add(listener);
     return () => this._errorListeners.delete(listener);
+  }
+
+  /** Raw 0x2A37 notifications while connected. No parsing happens here. */
+  onHrPacket(listener: HrPacketListener): () => void {
+    this._hrPacketListeners.add(listener);
+    return () => this._hrPacketListeners.delete(listener);
   }
 
   // ─── Scan ───────────────────────────────────────────────────────────────────
@@ -283,6 +306,21 @@ export class BleConnectionManager {
         }
       }
 
+      // Subscribe to Heart Rate Measurement notifications (standard CCCD only).
+      if (discovery.hasHeartRate) {
+        this._hrUnsubscribe = subscribeHeartRate(
+          device,
+          (bytes) => {
+            const packet: HrPacket = {
+              bytes,
+              receivedAtUtcMs: this._clock.nowUtcMs(),
+              receivedAtMonotonicMs: this._clock.monotonicMs(),
+            };
+            this._hrPacketListeners.forEach(l => l(packet));
+          },
+          (message) => this._emitError(`Heart rate notifications failed: ${message}`),
+        );
+      }
 
       // A successful (re)connection restores the full reconnect budget.
       established = true;
@@ -404,6 +442,10 @@ export class BleConnectionManager {
   // ─── Cleanup ────────────────────────────────────────────────────────────────
 
   private _cleanupSubscriptions(): void {
+    if (this._hrUnsubscribe) {
+      this._hrUnsubscribe();
+      this._hrUnsubscribe = null;
+    }
     if (this._batteryUnsubscribe) {
       this._batteryUnsubscribe();
       this._batteryUnsubscribe = null;
@@ -435,6 +477,7 @@ export class BleConnectionManager {
     this._deviceFoundListeners.clear();
     this._batteryListeners.clear();
     this._errorListeners.clear();
+    this._hrPacketListeners.clear();
 
     this._manager.destroy();
   }

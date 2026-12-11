@@ -6,6 +6,7 @@ import { useLiveSession } from '@/features/live/LiveSessionContext';
 import { computeSessionStats } from '@/domain/sessionMath';
 import { ZONE_DEFINITIONS } from '@/domain/zones';
 import type { ZoneLabel } from '@/domain/types';
+import { strings } from '@/strings';
 
 const DEFAULT_MAX_HR = 190;
 
@@ -84,7 +85,7 @@ const zoneStyles = StyleSheet.create({
 });
 
 export default function AnalysisScreen() {
-  const { lastSession, status, samples, sport, elapsedMs } = useLiveSession();
+  const { lastSession, status, samples, sport, elapsedMs, source } = useLiveSession();
 
   // Show current running session or last ended session
   const session = lastSession ?? (
@@ -92,7 +93,7 @@ export default function AnalysisScreen() {
       ? {
           id: 'current',
           sport,
-          source: 'mock' as const,
+          source: source ?? 'mock',
           startedAt: Date.now() - elapsedMs,
           endedAt: null,
           durationMs: null,
@@ -105,8 +106,8 @@ export default function AnalysisScreen() {
   if (session === null) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>No session data</Text>
-        <Text style={styles.emptySubtitle}>Start a session in Live to see analysis.</Text>
+        <Text style={styles.emptyTitle}>{strings.analysis.emptyTitle}</Text>
+        <Text style={styles.emptySubtitle}>{strings.analysis.emptySubtitle}</Text>
       </View>
     );
   }
@@ -114,46 +115,47 @@ export default function AnalysisScreen() {
   const stats = computeSessionStats(session, DEFAULT_MAX_HR);
   const { zones } = stats;
 
-  const coveragePct = Math.round(stats.goodCoverage * 100);
+  const coveragePct = Math.round(stats.consistentCoverage * 100);
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.sessionLabel}>
-        {session.status === 'running' ? 'Live Session' : 'Last Session'} · {session.sport}
-        {session.source === 'mock' && ' · SIMULATED'}
+        {session.status === 'running' ? strings.analysis.liveSession : strings.analysis.lastSession} · {session.sport}
+        {' · '}
+        {session.source === 'mock' ? strings.source.simulated : strings.source.liveSensor}
       </Text>
 
       {/* Summary cards */}
       <View style={styles.cardRow}>
         <SummaryCard
-          label="Avg HR"
+          label={strings.analysis.avgHr}
           value={stats.avgBpm !== null ? String(stats.avgBpm) : null}
-          unit="bpm"
+          unit={strings.analysis.unitBpm}
         />
         <SummaryCard
-          label="Max HR"
+          label={strings.analysis.maxHr}
           value={stats.maxBpm !== null ? String(stats.maxBpm) : null}
-          unit="bpm"
+          unit={strings.analysis.unitBpm}
           accent
         />
       </View>
       <View style={styles.cardRow}>
         <SummaryCard
-          label="Coverage"
+          label={strings.analysis.coverage}
           value={`${coveragePct}`}
-          unit="%"
+          unit={strings.analysis.unitPercent}
         />
         <SummaryCard
-          label="Duration"
+          label={strings.analysis.duration}
           value={formatMs(stats.durationMs)}
         />
       </View>
 
       {/* Zone distribution */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Zone Distribution</Text>
+        <Text style={styles.sectionTitle}>{strings.analysis.zoneDistribution}</Text>
         {zones.totalEligibleMs === 0 ? (
-          <Text style={styles.noZones}>Not enough eligible data for zone analysis.</Text>
+          <Text style={styles.noZones}>{strings.analysis.noZones}</Text>
         ) : (
           ZONE_DEFINITIONS.map(def => (
             <ZoneBar

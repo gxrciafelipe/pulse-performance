@@ -58,7 +58,7 @@ const EMPTY_ZONE_TIME: Record<ZoneLabel, number> = {
  *
  * Uses interval-based allocation: the interval between sample[i] and sample[i+1]
  * is attributed to sample[i]'s zone.
- * Only 'good' quality samples contribute to zone time (suspect/unavailable excluded).
+ * Only 'consistent' quality samples contribute to zone time (suspect/unavailable excluded).
  * Unknown-quality gaps are not allocated to any zone.
  */
 export function computeZoneDistribution(
@@ -78,7 +78,7 @@ export function computeZoneDistribution(
     const intervalMs = next.elapsedMs - current.elapsedMs;
 
     if (intervalMs <= 0) continue;
-    if (current.quality !== 'good') continue;
+    if (current.quality !== 'consistent') continue;
     if (current.bpm === null) continue;
 
     const zone = getZoneForBpm(current.bpm, maxHR);
