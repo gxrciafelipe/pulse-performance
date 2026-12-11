@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Colors, FontSize } from './theme';
+import { strings } from '../strings';
 import type { SignalQuality } from '../domain/types';
 
 interface BpmGaugeProps {
@@ -16,6 +17,7 @@ const STROKE_WIDTH = 12;
 /**
  * SVG arc gauge showing current BPM as a filled arc from 0 to maxHR.
  * Displays "—" for null/unavailable BPM — never fabricates values.
+ * Values above maxHR are shown as received; only the arc fill is capped.
  */
 export default function BpmGauge({ bpm, maxHR, quality, size = 200 }: BpmGaugeProps) {
   const radius = (size - STROKE_WIDTH) / 2;
@@ -60,12 +62,13 @@ export default function BpmGauge({ bpm, maxHR, quality, size = 200 }: BpmGaugePr
 
   const bpmLabel = bpm !== null ? String(bpm) : '—';
   const qualityNote =
-    quality === 'suspect' ? 'Suspect signal'
-    : quality === 'unavailable' ? 'Signal unavailable'
+    quality === 'suspect' ? strings.gauge.suspect
+    : quality === 'unavailable' ? strings.gauge.unavailable
+    : quality === 'unknown' && bpm !== null ? strings.gauge.unknown
     : null;
 
   return (
-    <View style={styles.container} accessible accessibilityLabel={`Heart rate: ${bpmLabel} BPM`}>
+    <View style={styles.container} accessible accessibilityLabel={strings.gauge.a11y(bpmLabel)}>
       <Svg width={size} height={size}>
         {/* Track */}
         <Path
@@ -97,7 +100,7 @@ export default function BpmGauge({ bpm, maxHR, quality, size = 200 }: BpmGaugePr
         <Text style={styles.bpmValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
           {bpmLabel}
         </Text>
-        <Text style={styles.bpmUnit}>BPM</Text>
+        <Text style={styles.bpmUnit}>{strings.gauge.unit}</Text>
         {qualityNote && (
           <Text style={styles.qualityNote}>{qualityNote}</Text>
         )}

@@ -1,0 +1,87 @@
+/**
+ * English UI strings. Centralized so a pt-BR file can be added later with the
+ * same shape. Migrated incrementally: screens/components touched since M04.
+ */
+export const en = {
+  live: {
+    sport: 'Sport',
+    avgHr: 'Avg HR',
+    maxHr: 'Max HR',
+    time: 'Time',
+    rrLast: 'RR (last)',
+    trend: 'HR Trend',
+    startSession: 'Start Session',
+    endSession: 'End Session',
+    startSessionA11y: 'Start session',
+    endSessionA11y: 'End session',
+    sessionEnded: 'Session ended — view results in Analysis',
+    nextSourceBle: (name: string) => `Next session uses live sensor: ${name}`,
+    nextSourceMock: 'No heart rate sensor connected — next session uses simulated data',
+    notApplicable: 'N/A',
+    unitBpm: 'bpm',
+    unitMs: 'ms',
+  },
+  source: {
+    simulated: 'SIMULATED',
+    liveSensor: 'LIVE SENSOR',
+  },
+  sensorState: {
+    idle: 'Idle',
+    connecting: 'Connecting…',
+    connected: 'Connected',
+    reconnecting: 'Reconnecting…',
+    disconnected: 'Disconnected',
+    no_signal: 'No Signal',
+  },
+  quality: {
+    consistent: 'Apparently consistent',
+    suspect: 'Suspect',
+    unavailable: 'Unavailable',
+    unknown: 'Unknown',
+    title: 'Signal quality (experimental)',
+    coverage: 'Coverage',
+    coverageNone: 'Coverage: no samples yet',
+    a11y: (label: string) => `Signal quality: ${label}`,
+  },
+  qualityReason: {
+    malformed: 'malformed packet',
+    zero_bpm: 'sensor sent 0 BPM',
+    null_bpm: 'no BPM value',
+    stale: 'no fresh data',
+    not_connected: 'not connected',
+    no_contact: 'sensor reports no contact',
+    rr_repeated_4000: 'repeated 4000 ms RR',
+    rr_bpm_mismatch: 'RR and BPM disagree',
+    abrupt_change: 'abrupt change',
+    above_configured_limit: 'above configured limit',
+    no_cross_check: 'no RR to cross-check',
+    rr_anomaly: 'irregular RR field',
+  },
+  gauge: {
+    unit: 'BPM',
+    suspect: 'Suspect signal',
+    unavailable: 'Signal unavailable',
+    unknown: 'Quality unknown',
+    a11y: (bpm: string) => `Heart rate: ${bpm} BPM`,
+  },
+  analysis: {
+    emptyTitle: 'No session data',
+    emptySubtitle: 'Start a session in Live to see analysis.',
+    liveSession: 'Live Session',
+    lastSession: 'Last Session',
+    avgHr: 'Avg HR',
+    maxHr: 'Max HR',
+    coverage: 'Consistent coverage',
+    duration: 'Duration',
+    zoneDistribution: 'Zone Distribution',
+    noZones: 'Not enough eligible data for zone analysis.',
+    unitBpm: 'bpm',
+    unitPercent: '%',
+  },
+  trend: {
+    empty: 'No trend data yet',
+    a11y: 'Heart rate trend chart',
+  },
+} as const;
+
+export type Strings = typeof en;

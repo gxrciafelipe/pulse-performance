@@ -5,10 +5,12 @@
  * Wraps the BleConnectionManager singleton.
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BleConnectionManager } from './connectionManager';
+import { BleHrAdapter } from './bleHrAdapter';
 import type { BleConnectionState, BleDeviceInfo } from '../../domain/types';
 import type { DiscoveryResult } from './serviceDiscovery';
+import type { SensorAdapter } from '../contracts';
 
 export interface BleContextValue {
   connectionState: BleConnectionState;
@@ -23,6 +25,11 @@ export interface BleContextValue {
   connectToDevice: (deviceId: string) => void;
   disconnect: () => void;
   clearError: () => void;
+  /**
+   * Creates a heart rate adapter bound to the current connection, or null when
+   * no connected device exposes the standard Heart Rate service.
+   */
+  createHrAdapter: () => SensorAdapter | null;
 }
 
 const BleCtx = createContext<BleContextValue | null>(null);
@@ -97,25 +104,49 @@ export function BleProvider({ children }: { children: React.ReactNode }) {
     setErrorMessage(null);
   }, []);
 
-  return (
-    <BleCtx.Provider
-      value={{
-        connectionState,
-        discoveredDevices,
-        connectedDeviceName,
-        discoveryResult,
-        batteryPercent,
-        errorMessage,
-        startScan,
-        stopScan,
-        connectToDevice,
-        disconnect,
-        clearError,
-      }}
-    >
-      {children}
-    </BleCtx.Provider>
-  );
+  const createHrAdapter = useCallback((): SensorAdapter | null => {
+    const mgr = managerRef.current;
+    if (!mgr || mgr.connectionState !== 'connected' || !mgr.discoveryResult?.hasHeartRate) {
+      return null;
+    }
+    const dev = mgr.connectedDevice;
+    return new BleHrAdapter(mgr, { displayName: dev?.name ?? dev?.localName ?? undefined });
+  }, []);
+
+  const value = useMemo<BleContextValue>(() => ({
+    connectionState,
+    discoveredDevices,
+    connectedDeviceName,
+    discoveryResult,
+    batteryPercent,
+    errorMessage,
+    startScan,
+    stopScan,
+    connectToDevice,
+    disconnect,
+    clearError,
+    createHrAdapter,
+  }), [
+    connectionState,
+    discoveredDevices,
+    connectedDeviceName,
+    discoveryResult,
+    batteryPercent,
+    errorMessage,
+    startScan,
+    stopScan,
+    connectToDevice,
+    disconnect,
+    clearError,
+    createHrAdapter,
+  ]);
+
+  return <BleCtx.Provider value={value}>{children}</BleCtx.Provider>;
+}
+
+/** Like useBle, but returns null outside <BleProvider> (e.g. isolated tests). */
+export function useOptionalBle(): BleContextValue | null {
+  return useContext(BleCtx);
 }
 
 export function useBle(): BleContextValue {

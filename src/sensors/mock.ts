@@ -2,12 +2,12 @@
  * Deterministic mock sensor adapter.
  *
  * Simulates a heart rate sensor going through a scripted scenario:
- *   Phase 0 (0–30s):  connected, good quality, BPM 65→130 (warmup)
- *   Phase 1 (30–60s): connected, good quality, BPM steady ~130
+ *   Phase 0 (0–30s):  connected, consistent quality, BPM 65→130 (warmup)
+ *   Phase 1 (30–60s): connected, consistent quality, BPM steady ~130
  *   Phase 2 (60–70s): no_signal (contact lost)
  *   Phase 3 (70–80s): reconnecting
  *   Phase 4 (80–90s): connected, suspect quality, erratic values
- *   Phase 5 (90s+):   connected, good quality, BPM 130→80 (cooldown)
+ *   Phase 5 (90s+):   connected, consistent quality, BPM 130→80 (cooldown)
  *
  * All samples are labeled source: 'mock'. Simulated mode must be shown clearly.
  */
@@ -28,38 +28,39 @@ interface Phase {
   endS: number;
   state: SensorState;
   quality: HrSample['quality'];
+  reasons: HrSample['reasons'];
   bpmFn: (elapsedS: number) => number | null;
 }
 
 const PHASES: Phase[] = [
   {
     startS: 0, endS: 30,
-    state: 'connected', quality: 'good',
+    state: 'connected', quality: 'consistent', reasons: [],
     bpmFn: (s) => Math.round(65 + (s / 30) * 65 + 5 * Math.sin(s * 0.5)),
   },
   {
     startS: 30, endS: 60,
-    state: 'connected', quality: 'good',
+    state: 'connected', quality: 'consistent', reasons: [],
     bpmFn: (s) => Math.round(130 + 8 * Math.sin(s * 0.3)),
   },
   {
     startS: 60, endS: 70,
-    state: 'no_signal', quality: 'unavailable',
+    state: 'no_signal', quality: 'unavailable', reasons: ['stale'],
     bpmFn: () => null,
   },
   {
     startS: 70, endS: 80,
-    state: 'reconnecting', quality: 'unknown',
+    state: 'reconnecting', quality: 'unknown', reasons: ['not_connected'],
     bpmFn: () => null,
   },
   {
     startS: 80, endS: 90,
-    state: 'connected', quality: 'suspect',
+    state: 'connected', quality: 'suspect', reasons: ['abrupt_change'],
     bpmFn: (s) => Math.round(130 + 30 * Math.sin(s * 2.0)),
   },
   {
     startS: 90, endS: Infinity,
-    state: 'connected', quality: 'good',
+    state: 'connected', quality: 'consistent', reasons: [],
     bpmFn: (s) => Math.round(130 - ((s - 90) / 60) * 50 + 5 * Math.sin(s * 0.4)),
   },
 ];
@@ -153,6 +154,10 @@ export class MockSensorAdapter implements SensorAdapter {
       timestampMs: nowMs,
       bpm,
       quality: phase.quality,
+      reasons: phase.reasons,
+      // Mock source does not provide RR intervals; never derive RR from BPM.
+      rrMs: null,
+      contact: null,
       source: 'mock',
     };
 

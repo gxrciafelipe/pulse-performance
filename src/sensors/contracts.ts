@@ -3,7 +3,7 @@
  * Screens depend only on this interface, never on a concrete adapter.
  */
 
-import type { HrSample, SensorState } from '../domain/types';
+import type { HrSample, SampleSource, SensorState } from '../domain/types';
 
 export interface SensorCapabilities {
   heartRate: boolean;
@@ -18,7 +18,7 @@ export type BatteryListener = (percent: number) => void;
 export interface SensorAdapter {
   readonly id: string;
   readonly displayName: string;
-  readonly source: 'mock' | 'ble';
+  readonly source: SampleSource;
   readonly capabilities: SensorCapabilities;
 
   /** Current connection/signal state */

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Colors, FontSize, Radius } from '@/components/theme';
 import BpmGauge from '@/components/BpmGauge';
@@ -7,9 +7,13 @@ import SummaryCard from '@/components/SummaryCard';
 import SportSelector from '@/components/SportSelector';
 import StatusBadge from '@/components/StatusBadge';
 import BatteryIcon from '@/components/BatteryIcon';
+import QualityIndicator from '@/components/QualityIndicator';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
 import { useBle } from '@/sensors/ble/BleContext';
 import { computeAvgBpm, computeMaxBpm, formatDuration } from '@/domain/sessionMath';
+import { computeQualityCoverage } from '@/domain/signalQuality';
+import { formatRr } from '@/features/live/format';
+import { strings } from '@/strings';
 
 const DEFAULT_MAX_HR = 190;
 
@@ -18,9 +22,11 @@ export default function LiveScreen() {
     status,
     sport,
     setSport,
+    source,
     sensorState,
     currentBpm,
     currentQuality,
+    currentRrMs,
     batteryPercent,
     elapsedMs,
     samples,
@@ -28,11 +34,16 @@ export default function LiveScreen() {
     endSession,
   } = useLiveSession();
 
-  const { connectionState: bleState, connectedDeviceName, batteryPercent: bleBattery } = useBle();
-  const bleConnected = bleState === 'connected';
+  const { connectionState: bleState, connectedDeviceName, discoveryResult } = useBle();
   const isRunning = status === 'running';
   const avgBpm = isRunning ? computeAvgBpm(samples) : null;
   const maxBpm = isRunning ? computeMaxBpm(samples) : null;
+  const coverage = useMemo(() => computeQualityCoverage(samples), [samples]);
+  const latestReasons = samples.length > 0 ? samples[samples.length - 1].reasons : [];
+  const bleHrReady = bleState === 'connected' && discoveryResult?.hasHeartRate === true;
+  const rrValue = isRunning ? formatRr(currentRrMs) : null;
+  // Battery is only meaningful while the sensor link is up; hide last-known values otherwise.
+  const sensorLinked = sensorState === 'connected' || sensorState === 'no_signal';
 
   return (
     <ScrollView
@@ -42,24 +53,20 @@ export default function LiveScreen() {
     >
       {/* Sport selector */}
       <View style={styles.sportRow}>
-        <Text style={styles.sectionLabel}>Sport</Text>
+        <Text style={styles.sectionLabel}>{strings.live.sport}</Text>
         <SportSelector value={sport} onChange={setSport} disabled={isRunning} />
       </View>
 
-      {/* Status */}
+      {/* Status: source label follows the session source, not the BLE link */}
       <View style={styles.statusRow}>
-        <StatusBadge
-          sensorState={sensorState}
-          quality={currentQuality}
-          isSimulated={!bleConnected}
-        />
-        {bleConnected && connectedDeviceName && (
+        <StatusBadge sensorState={sensorState} source={isRunning ? source : null} />
+        {isRunning && source === 'ble' && connectedDeviceName && (
           <Text style={styles.bleLabel}>{connectedDeviceName}</Text>
         )}
-        {(bleBattery ?? (isRunning ? batteryPercent : null)) !== null && (
+        {isRunning && sensorLinked && batteryPercent !== null && (
           <View style={styles.batteryRow}>
-            <BatteryIcon percent={bleBattery ?? batteryPercent ?? 0} size={14} />
-            <Text style={styles.battery}>{bleBattery ?? batteryPercent}%</Text>
+            <BatteryIcon percent={batteryPercent} size={14} />
+            <Text style={styles.battery}>{batteryPercent}%</Text>
           </View>
         )}
       </View>
@@ -75,26 +82,38 @@ export default function LiveScreen() {
       {/* Summary cards */}
       <View style={styles.cardRow}>
         <SummaryCard
-          label="Avg HR"
+          label={strings.live.avgHr}
           value={avgBpm !== null ? String(avgBpm) : null}
-          unit="bpm"
+          unit={strings.live.unitBpm}
         />
         <SummaryCard
-          label="Max HR"
+          label={strings.live.maxHr}
           value={maxBpm !== null ? String(maxBpm) : null}
-          unit="bpm"
+          unit={strings.live.unitBpm}
           accent
         />
+      </View>
+      <View style={styles.cardRow}>
         <SummaryCard
-          label="Time"
+          label={strings.live.time}
           value={isRunning ? formatDuration(elapsedMs) : null}
         />
+        <SummaryCard
+          label={strings.live.rrLast}
+          value={rrValue}
+          unit={rrValue !== strings.live.notApplicable ? strings.live.unitMs : undefined}
+        />
       </View>
+
+      {/* Signal quality */}
+      {isRunning && (
+        <QualityIndicator quality={currentQuality} reasons={latestReasons} coverage={coverage} />
+      )}
 
       {/* Trend chart */}
       {isRunning && samples.length >= 2 && (
         <View style={styles.chartContainer}>
-          <Text style={styles.sectionLabel}>HR Trend</Text>
+          <Text style={styles.sectionLabel}>{strings.live.trend}</Text>
           <TrendChart samples={samples} maxHR={DEFAULT_MAX_HR} width={320} height={100} />
         </View>
       )}
@@ -104,17 +123,23 @@ export default function LiveScreen() {
         style={[styles.button, isRunning ? styles.buttonEnd : styles.buttonStart]}
         onPress={isRunning ? endSession : startSession}
         accessibilityRole="button"
-        accessibilityLabel={isRunning ? 'End session' : 'Start session'}
+        accessibilityLabel={isRunning ? strings.live.endSessionA11y : strings.live.startSessionA11y}
       >
         <Text style={styles.buttonText}>
-          {isRunning ? 'End Session' : 'Start Session'}
+          {isRunning ? strings.live.endSession : strings.live.startSession}
         </Text>
       </Pressable>
 
-      {status === 'ended' && (
-        <Text style={styles.endedNote}>
-          Session ended — view results in Analysis
+      {!isRunning && (
+        <Text style={styles.endedNote} testID="next-source-note">
+          {bleHrReady
+            ? strings.live.nextSourceBle(connectedDeviceName ?? '')
+            : strings.live.nextSourceMock}
         </Text>
+      )}
+
+      {status === 'ended' && (
+        <Text style={styles.endedNote}>{strings.live.sessionEnded}</Text>
       )}
     </ScrollView>
   );
