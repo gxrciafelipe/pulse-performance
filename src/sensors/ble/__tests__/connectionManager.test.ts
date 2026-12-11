@@ -292,6 +292,239 @@ describe('BleConnectionManager', () => {
     });
   });
 
+  describe('reconnect', () => {
+    let disconnectCallback: ((error: Error | null, dev: unknown) => void) | null = null;
+    const makeDevice = () => ({
+      id: 'test-device',
+      name: 'HRB1',
+      localName: 'HRB1',
+      rssi: -50,
+      discoverAllServicesAndCharacteristics: jest.fn().mockResolvedValue(undefined),
+      services: jest.fn().mockResolvedValue([]),
+      characteristicsForService: jest.fn().mockResolvedValue([]),
+      readCharacteristicForService: jest.fn().mockResolvedValue({ value: null }),
+      monitorCharacteristicForService: jest.fn().mockReturnValue(mockSubscription),
+      onDisconnected: jest.fn((cb: (error: Error | null, dev: unknown) => void) => {
+        disconnectCallback = cb;
+        return mockSubscription;
+      }),
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      disconnectCallback = null;
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    async function flushAsync() {
+      // Let pending promise chains (connect → discovery → battery) settle.
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    }
+
+    it('makes up to 3 attempts with backoff before giving up', async () => {
+      mockManager.connectToDevice.mockResolvedValueOnce(makeDevice());
+      await manager.connectToDevice('test-device');
+      expect(manager.connectionState).toBe('connected');
+
+      mockManager.connectToDevice.mockRejectedValue(new Error('timeout'));
+      const errorListener = jest.fn();
+      manager.onError(errorListener);
+
+      disconnectCallback!(null, null);
+      expect(manager.connectionState).toBe('reconnecting');
+
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(2);
+      expect(manager.connectionState).toBe('reconnecting');
+
+      jest.advanceTimersByTime(4_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(3);
+      expect(manager.connectionState).toBe('reconnecting');
+
+      jest.advanceTimersByTime(8_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(4);
+      expect(manager.connectionState).toBe('disconnected');
+      expect(errorListener).toHaveBeenCalledWith(expect.stringContaining('Reconnection failed'));
+
+      jest.advanceTimersByTime(60_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(4);
+    });
+
+    it('restores the full reconnect budget after a successful reconnect', async () => {
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+      await manager.connectToDevice('test-device');
+
+      disconnectCallback!(null, null);
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      expect(manager.connectionState).toBe('connected');
+
+      // Second drop starts again at attempt 1 (2 s delay).
+      disconnectCallback!(null, null);
+      expect(manager.connectionState).toBe('reconnecting');
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      expect(manager.connectionState).toBe('connected');
+    });
+
+    it('abandons an in-flight connect when the user disconnects', async () => {
+      let resolveConnect: (d: unknown) => void = () => {};
+      const device = makeDevice();
+      mockManager.connectToDevice.mockReturnValueOnce(
+        new Promise(r => { resolveConnect = r; }),
+      );
+      const pending = manager.connectToDevice('test-device');
+      await manager.disconnect();
+      expect(manager.connectionState).toBe('idle');
+
+      resolveConnect(device);
+      await pending;
+      await flushAsync();
+
+      expect(manager.connectionState).toBe('idle');
+      expect(manager.connectedDevice).toBeNull();
+      expect(device.monitorCharacteristicForService).not.toHaveBeenCalled();
+      expect(mockManager.cancelDeviceConnection).toHaveBeenCalledWith('test-device');
+    });
+
+    it('a drop during service discovery fails the attempt once, without a parallel reconnect', async () => {
+      const { discoverServices } = jest.requireMock('../serviceDiscovery');
+      let resolveDiscovery: (v: unknown) => void = () => {};
+      discoverServices.mockReturnValueOnce(new Promise(r => { resolveDiscovery = r; }));
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+
+      const pending = manager.connectToDevice('test-device');
+      await flushAsync();
+      disconnectCallback!(null, null); // drop while discovering
+      resolveDiscovery({
+        services: [], hasHeartRate: true, hasBattery: false,
+        hasDeviceInfo: false, hasProprietaryService: false,
+      });
+      await pending;
+
+      expect(manager.connectionState).toBe('disconnected');
+      jest.advanceTimersByTime(60_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(1);
+    });
+
+    it('a drop during setup of a reconnect consumes exactly one attempt', async () => {
+      mockManager.connectToDevice.mockResolvedValueOnce(makeDevice());
+      await manager.connectToDevice('test-device');
+
+      const { discoverServices } = jest.requireMock('../serviceDiscovery');
+      let resolveDiscovery: (v: unknown) => void = () => {};
+      discoverServices.mockReturnValueOnce(new Promise(r => { resolveDiscovery = r; }));
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+
+      disconnectCallback!(null, null); // drop after connected → attempt 1 in 2 s
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      disconnectCallback!(null, null); // drop during attempt 1 setup
+      resolveDiscovery({
+        services: [], hasHeartRate: true, hasBattery: false,
+        hasDeviceInfo: false, hasProprietaryService: false,
+      });
+      await flushAsync();
+
+      // Attempt 2 scheduled after 4 s; exactly one more connect call.
+      expect(manager.connectionState).toBe('reconnecting');
+      jest.advanceTimersByTime(4_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(3);
+      expect(manager.connectionState).toBe('connected');
+    });
+
+    it('does not reconnect after a user-initiated disconnect', async () => {
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+      await manager.connectToDevice('test-device');
+      await manager.disconnect();
+
+      jest.advanceTimersByTime(60_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(1);
+      expect(manager.connectionState).toBe('idle');
+    });
+    it('pauses while Bluetooth is off and reconnects when it powers back on', async () => {
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+      await manager.connectToDevice('test-device');
+
+      // Link drops first, then the adapter reports PoweredOff.
+      disconnectCallback!(null, null);
+      expect(manager.connectionState).toBe('reconnecting');
+      stateChangeCallback!('PoweredOff');
+      expect(manager.connectionState).toBe('bluetooth_off');
+
+      // No attempts are spent while the radio is off.
+      jest.advanceTimersByTime(60_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(1);
+
+      stateChangeCallback!('PoweredOn');
+      expect(manager.connectionState).toBe('reconnecting');
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(2);
+      expect(manager.connectionState).toBe('connected');
+    });
+
+    it('resumes with a full budget after Bluetooth returns', async () => {
+      mockManager.connectToDevice.mockResolvedValueOnce(makeDevice());
+      await manager.connectToDevice('test-device');
+
+      // PoweredOff arrives without a disconnect callback (subscription removed).
+      stateChangeCallback!('PoweredOff');
+      stateChangeCallback!('PoweredOn');
+
+      mockManager.connectToDevice.mockRejectedValue(new Error('not ready'));
+      for (const delay of [2_000, 4_000, 8_000]) {
+        jest.advanceTimersByTime(delay);
+        await flushAsync();
+      }
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(4);
+      expect(manager.connectionState).toBe('disconnected');
+    });
+
+    it('does not reconnect when Bluetooth returns after a user disconnect', async () => {
+      mockManager.connectToDevice.mockResolvedValue(makeDevice());
+      await manager.connectToDevice('test-device');
+      await manager.disconnect();
+
+      stateChangeCallback!('PoweredOff');
+      stateChangeCallback!('PoweredOn');
+      jest.advanceTimersByTime(60_000);
+      await flushAsync();
+      expect(mockManager.connectToDevice).toHaveBeenCalledTimes(1);
+      expect(manager.connectionState).toBe('idle');
+    });
+
+    it('abandons an in-flight reconnect when Bluetooth turns off', async () => {
+      mockManager.connectToDevice.mockResolvedValueOnce(makeDevice());
+      await manager.connectToDevice('test-device');
+      disconnectCallback!(null, null);
+
+      let resolveConnect: (d: unknown) => void = () => {};
+      mockManager.connectToDevice.mockImplementationOnce(
+        () => new Promise((r) => { resolveConnect = r; }),
+      );
+      jest.advanceTimersByTime(2_000);
+      await flushAsync();
+      stateChangeCallback!('PoweredOff');
+      resolveConnect(makeDevice());
+      await flushAsync();
+
+      expect(manager.connectionState).toBe('bluetooth_off');
+      expect(manager.connectedDevice).toBeNull();
+    });
+  });
+
   describe('bluetooth state changes', () => {
     it('transitions to bluetooth_off when adapter powers off', () => {
       const stateListener = jest.fn();
@@ -317,8 +550,11 @@ describe('BleConnectionManager', () => {
     });
 
     it('unsubscribes listener callbacks', () => {
-      const unsub = manager.onStateChange(jest.fn());
+      const listener = jest.fn();
+      const unsub = manager.onStateChange(listener);
       unsub();
+      stateChangeCallback?.('PoweredOff');
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 });
