@@ -4,63 +4,79 @@ import { Colors, FontSize, Radius } from '@/components/theme';
 import SportSelector from '@/components/SportSelector';
 import DevicePicker from '@/components/DevicePicker';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
+import { useSettings } from '@/features/settings/SettingsContext';
+import {
+  DEFAULT_MAX_HR,
+  MAX_HR_MAX,
+  MAX_HR_MIN,
+  parseMaxHrInput,
+  sanitizeMaxHrInput,
+} from '@/domain/settings';
+import { strings } from '@/strings';
 
 export default function SettingsScreen() {
   const { sport, setSport } = useLiveSession();
-  const [maxHRInput, setMaxHRInput] = useState('190');
+  const { maxHr, setMaxHr } = useSettings();
+  const [maxHrInput, setMaxHrInput] = useState(String(maxHr));
 
-  const maxHRValue = parseInt(maxHRInput, 10);
-  const maxHRValid = !isNaN(maxHRValue) && maxHRValue >= 100 && maxHRValue <= 220;
+  const parsed = parseMaxHrInput(maxHrInput);
+  const maxHrValid = parsed !== null;
+
+  // Only digits can be typed; only values within the accepted range are saved.
+  const onChangeMaxHr = (text: string) => {
+    const clean = sanitizeMaxHrInput(text);
+    setMaxHrInput(clean);
+    const value = parseMaxHrInput(clean);
+    if (value !== null) setMaxHr(value);
+  };
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       {/* Max HR */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Heart Rate</Text>
+        <Text style={styles.sectionTitle}>{strings.settings.heartRate}</Text>
         <View style={styles.row}>
-          <Text style={styles.label}>Max HR</Text>
+          <Text style={styles.label}>{strings.settings.maxHr}</Text>
           <View style={styles.inputWrap}>
             <TextInput
-              style={[styles.input, !maxHRValid && styles.inputError]}
-              value={maxHRInput}
-              onChangeText={setMaxHRInput}
-              keyboardType="numeric"
+              style={[styles.input, !maxHrValid && styles.inputError]}
+              value={maxHrInput}
+              onChangeText={onChangeMaxHr}
+              keyboardType="number-pad"
               maxLength={3}
-              accessibilityLabel="Maximum heart rate"
+              accessibilityLabel={strings.settings.maxHrA11y}
               placeholderTextColor={Colors.textSecondary}
             />
-            <Text style={styles.inputUnit}>bpm</Text>
+            <Text style={styles.inputUnit}>{strings.settings.unitBpm}</Text>
           </View>
         </View>
-        {!maxHRValid && (
-          <Text style={styles.errorText}>Enter a value between 100 and 220.</Text>
+        {maxHrValid ? (
+          <Text style={styles.hint}>{strings.settings.maxHrSaved(maxHr)}</Text>
+        ) : (
+          <Text style={styles.errorText} accessibilityLiveRegion="polite">
+            {strings.settings.maxHrError(MAX_HR_MIN, MAX_HR_MAX)}
+          </Text>
         )}
-        <Text style={styles.hint}>
-          195 is a demo value only. Use your actual measured max HR. This is an experimental prototype; do not use for medical monitoring.
-        </Text>
+        <Text style={styles.hint}>{strings.settings.maxHrHint(DEFAULT_MAX_HR)}</Text>
       </View>
 
       {/* Default sport */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Default Sport</Text>
+        <Text style={styles.sectionTitle}>{strings.settings.defaultSport}</Text>
         <SportSelector value={sport} onChange={setSport} />
-        <Text style={styles.hint}>Sport can also be changed before each session in Live.</Text>
+        <Text style={styles.hint}>{strings.settings.defaultSportHint}</Text>
       </View>
 
       {/* Devices */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Devices</Text>
+        <Text style={styles.sectionTitle}>{strings.settings.devices}</Text>
         <DevicePicker />
       </View>
 
       {/* App info */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>About</Text>
-        <Text style={styles.hint}>
-          Pulse Performance v0.1 (Milestone 03){'\n'}
-          BLE sensor connection supported. Simulated mode also available.{'\n'}
-          Not a medical device. For research use only.
-        </Text>
+        <Text style={styles.sectionTitle}>{strings.settings.about}</Text>
+        <Text style={styles.hint}>{strings.settings.aboutText}</Text>
       </View>
     </ScrollView>
   );

@@ -10,12 +10,13 @@ import BatteryIcon from '@/components/BatteryIcon';
 import QualityIndicator from '@/components/QualityIndicator';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
 import { useBle } from '@/sensors/ble/BleContext';
-import { computeAvgBpm, computeMaxBpm, formatDuration } from '@/domain/sessionMath';
-import { computeQualityCoverage } from '@/domain/signalQuality';
-import { formatRr } from '@/features/live/format';
+import { computeSessionStats, formatDuration } from '@/domain/sessionMath';
+import { formatBpm, formatRr } from '@/features/live/format';
+import { useSettings } from '@/features/settings/SettingsContext';
 import { strings } from '@/strings';
 
-const DEFAULT_MAX_HR = 190;
+/** Trend chart window: recent samples only (session statistics use all samples). */
+const TREND_MAX_SAMPLES = 300;
 
 export default function LiveScreen() {
   const {
@@ -30,15 +31,24 @@ export default function LiveScreen() {
     batteryPercent,
     elapsedMs,
     samples,
+    currentSession,
     startSession,
     endSession,
   } = useLiveSession();
+  const { maxHr: settingsMaxHr } = useSettings();
 
   const { connectionState: bleState, connectedDeviceName, discoveryResult } = useBle();
   const isRunning = status === 'running';
-  const avgBpm = isRunning ? computeAvgBpm(samples) : null;
-  const maxBpm = isRunning ? computeMaxBpm(samples) : null;
-  const coverage = useMemo(() => computeQualityCoverage(samples), [samples]);
+  // A running session uses its own max HR snapshot; Settings applies to the next session.
+  const maxHr = currentSession?.maxHr ?? settingsMaxHr;
+  const lastSampleMs = samples.length > 0 ? samples[samples.length - 1].elapsedMs : 0;
+  const stats = useMemo(
+    () => computeSessionStats(samples, Math.max(elapsedMs, lastSampleMs), maxHr),
+    [samples, elapsedMs, lastSampleMs, maxHr],
+  );
+  const trendSamples = useMemo(() => samples.slice(-TREND_MAX_SAMPLES), [samples]);
+  const avgBpm = isRunning ? formatBpm(stats.avgBpm) : null;
+  const maxBpm = isRunning ? formatBpm(stats.maxBpm) : null;
   const latestReasons = samples.length > 0 ? samples[samples.length - 1].reasons : [];
   const bleHrReady = bleState === 'connected' && discoveryResult?.hasHeartRate === true;
   const rrValue = isRunning ? formatRr(currentRrMs) : null;
@@ -74,7 +84,7 @@ export default function LiveScreen() {
       {/* BPM Gauge */}
       <BpmGauge
         bpm={isRunning ? currentBpm : null}
-        maxHR={DEFAULT_MAX_HR}
+        maxHR={maxHr}
         quality={currentQuality}
         size={220}
       />
@@ -83,12 +93,12 @@ export default function LiveScreen() {
       <View style={styles.cardRow}>
         <SummaryCard
           label={strings.live.avgHr}
-          value={avgBpm !== null ? String(avgBpm) : null}
+          value={avgBpm}
           unit={strings.live.unitBpm}
         />
         <SummaryCard
           label={strings.live.maxHr}
-          value={maxBpm !== null ? String(maxBpm) : null}
+          value={maxBpm}
           unit={strings.live.unitBpm}
           accent
         />
@@ -107,14 +117,14 @@ export default function LiveScreen() {
 
       {/* Signal quality */}
       {isRunning && (
-        <QualityIndicator quality={currentQuality} reasons={latestReasons} coverage={coverage} />
+        <QualityIndicator quality={currentQuality} reasons={latestReasons} coverage={stats.coverage} />
       )}
 
       {/* Trend chart */}
       {isRunning && samples.length >= 2 && (
         <View style={styles.chartContainer}>
           <Text style={styles.sectionLabel}>{strings.live.trend}</Text>
-          <TrendChart samples={samples} maxHR={DEFAULT_MAX_HR} width={320} height={100} />
+          <TrendChart samples={trendSamples} maxHR={maxHr} width={320} height={100} />
         </View>
       )}
 

@@ -14,7 +14,6 @@
 
 import type {
   HrContactStatus,
-  HrSample,
   QualityReason,
   SignalQuality,
 } from './types';
@@ -40,6 +39,17 @@ export interface QualityThresholds {
   abruptChangeWindowMs: number;
   /** Optional owner-configured upper limit; null (default) = no limit */
   upperLimitBpm: number | null;
+  /**
+   * rr_irregular: relative jump between consecutive RR intervals counted as a
+   * jump (strictly greater). null disables the rule. Experimental heuristic.
+   */
+  rrIrregularFraction: number | null;
+  /** rr_irregular: most recent RR intervals examined (history + current packet) */
+  rrIrregularWindowIntervals: number;
+  /** rr_irregular: minimum RR intervals in the window before evaluating */
+  rrIrregularMinIntervals: number;
+  /** rr_irregular: jumps in the window needed to mark suspect */
+  rrIrregularMinJumps: number;
 }
 
 export const DEFAULT_QUALITY_THRESHOLDS: Readonly<QualityThresholds> = Object.freeze({
@@ -53,6 +63,10 @@ export const DEFAULT_QUALITY_THRESHOLDS: Readonly<QualityThresholds> = Object.fr
   abruptChangeBpm: 30,
   abruptChangeWindowMs: 2000,
   upperLimitBpm: null,
+  rrIrregularFraction: 0.2,
+  rrIrregularWindowIntervals: 10,
+  rrIrregularMinIntervals: 6,
+  rrIrregularMinJumps: 3,
 });
 
 /** A decoded reading to assess. Transport-agnostic. */
@@ -146,6 +160,42 @@ export function computeRrMismatch(
   return Math.abs(rrDerivedBpm - bpm) > limit;
 }
 
+/**
+ * rr_irregular: true when, among the most recent valid RR intervals (artifact
+ * ~4000 ms and non-positive values excluded), at least `rrIrregularMinJumps`
+ * consecutive pairs differ by more than `rrIrregularFraction` of the earlier
+ * interval, and at least one such jump involves an RR from the current packet.
+ * A single isolated jump is not flagged. Only evaluated when the current
+ * packet carries valid RR. Flags acquisition noise for doubt; it is not a
+ * physiological or medical interpretation.
+ */
+export function hasIrregularRr(
+  currentRr: number[],
+  history: QualityHistoryEntry[],
+  t: QualityThresholds,
+): boolean {
+  const fraction = t.rrIrregularFraction;
+  if (fraction === null) return false;
+  const valid = (rr: number) => rr > 0 && Number.isFinite(rr) && !isArtifactRr(rr, t);
+  const current = currentRr.filter(valid);
+  if (current.length === 0) return false;
+
+  const previous = history.flatMap(h => h.rrMs).filter(valid);
+  const window = [...previous, ...current].slice(-t.rrIrregularWindowIntervals);
+  if (window.length < t.rrIrregularMinIntervals) return false;
+  const firstCurrentIndex = Math.max(0, window.length - current.length);
+
+  let jumps = 0;
+  let currentInvolved = false;
+  for (let i = 1; i < window.length; i++) {
+    if (Math.abs(window[i] - window[i - 1]) / window[i - 1] > fraction) {
+      jumps++;
+      if (i >= firstCurrentIndex) currentInvolved = true;
+    }
+  }
+  return jumps >= t.rrIrregularMinJumps && currentInvolved;
+}
+
 export function assessSampleQuality(
   input: QualityInput,
   history: QualityHistoryEntry[],
@@ -178,6 +228,10 @@ export function assessSampleQuality(
 
   if (hasRepeatedArtifactRr(input.rrMs, history, t)) {
     suspectReasons.push('rr_repeated_4000');
+  }
+
+  if (hasIrregularRr(input.rrMs, history, t)) {
+    suspectReasons.push('rr_irregular');
   }
 
   const rrMismatch = computeRrMismatch(input.bpm, input.rrMs, history, t);
@@ -213,39 +267,4 @@ export function assessSampleQuality(
     reasons.push('no_cross_check');
   }
   return { quality: 'consistent', reasons, rrMismatch };
-}
-
-// ─── Coverage ────────────────────────────────────────────────────────────────
-
-export interface QualityCoverage {
-  total: number;
-  counts: Record<SignalQuality, number>;
-  /** Fractions 0–1 by sample count; all 0 when total is 0 */
-  fractions: Record<SignalQuality, number>;
-}
-
-/**
- * Provisional coverage by sample count (not time-weighted; time-weighted
- * coverage with freshness caps belongs to the session engine milestone).
- */
-export function computeQualityCoverage(samples: HrSample[]): QualityCoverage {
-  const counts: Record<SignalQuality, number> = {
-    consistent: 0,
-    suspect: 0,
-    unavailable: 0,
-    unknown: 0,
-  };
-  for (const s of samples) counts[s.quality]++;
-  const total = samples.length;
-  const frac = (n: number) => (total === 0 ? 0 : n / total);
-  return {
-    total,
-    counts,
-    fractions: {
-      consistent: frac(counts.consistent),
-      suspect: frac(counts.suspect),
-      unavailable: frac(counts.unavailable),
-      unknown: frac(counts.unknown),
-    },
-  };
 }

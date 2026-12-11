@@ -6,7 +6,7 @@ Android-first, local-first, multi-sport performance monitoring prototype. It sta
 
 ## Status
 
-Milestones 00–03 complete (skeleton, mock dashboard, BLE discovery/connection). Milestone 04 (heart rate decoding and signal quality) in progress. See [`steps.md`](steps.md) for the full milestone roadmap.
+Milestones 00–04 complete (skeleton, mock dashboard, BLE discovery/connection, heart rate decoding and signal quality). Milestone 05 (session engine and heart rate zones) in progress. See [`steps.md`](steps.md) for the full milestone roadmap.
 
 ## Scope (MVP)
 
@@ -31,8 +31,16 @@ Out of MVP scope: GPS, HRV, proprietary sensor metrics, Garmin import, backgroun
 - 0 BPM is treated as unavailable, never as a real value. High BPM alone is not marked as an error, and the displayed value is never clamped.
 - Quality labels (`Apparently consistent`, `Suspect`, `Unavailable`, `Unknown`) come from provisional, configurable heuristics in `src/domain/signalQuality.ts`: repeated ~4000 ms RR, sustained mismatch between RR-derived HR and reported HR, abrupt changes, stale data and malformed packets. Thresholds are starting guesses; they will produce false positives and misses.
 - A sensor reporting "contact detected" does not prove skin contact. Some straps keep that flag set off-body.
-- Coverage is counted per sample for now; time-weighted coverage arrives with the session engine.
 - If the sensor stops sending or disconnects, the gauge shows a dash. A BLE session never falls back to simulated data, and a simulated session is always labeled SIMULATED.
+
+### Sessions and zones (Milestone 05)
+
+- A session has a fixed sport, source (simulated or live sensor) and max HR, captured at start. Changing max HR in Settings applies to the next session.
+- Max HR is entered manually (whole number, 100–220). 195 is a demo default, not a measured value.
+- Zones are percentages of max HR: below 50%, Z1 50–<60, Z2 60–<70, Z3 70–<80, Z4 80–<90, Z5 ≥90. Readings above max HR stay in Z5 and are shown as observed (e.g. 104% of max).
+- Average, max, time in zones and coverage are time-weighted. A reading represents the signal for at most 3 s; longer gaps count as "no data" and nothing is interpolated. Suspect readings are kept but excluded from average, max and zones. Details: [`docs/decisions/session-math.md`](docs/decisions/session-math.md).
+- Experimental `rr_irregular` rule: readings are marked suspect when consecutive RR intervals repeatedly jump by more than 20%. This flags likely acquisition noise; it is not a physiological or medical finding.
+- Sessions are kept in memory only. If the app process is killed, the running session is lost; local storage arrives in Milestone 06. Background recording is not supported.
 
 ## Development environment
 

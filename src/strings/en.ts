@@ -38,9 +38,10 @@ export const en = {
     suspect: 'Suspect',
     unavailable: 'Unavailable',
     unknown: 'Unknown',
+    noData: 'No data',
     title: 'Signal quality (experimental)',
-    coverage: 'Coverage',
-    coverageNone: 'Coverage: no samples yet',
+    coverage: 'Coverage by time',
+    coverageNone: 'Coverage: no data yet',
     a11y: (label: string) => `Signal quality: ${label}`,
   },
   qualityReason: {
@@ -56,6 +57,7 @@ export const en = {
     above_configured_limit: 'above configured limit',
     no_cross_check: 'no RR to cross-check',
     rr_anomaly: 'irregular RR field',
+    rr_irregular: 'RR intervals vary irregularly (experimental)',
   },
   gauge: {
     unit: 'BPM',
@@ -74,9 +76,43 @@ export const en = {
     coverage: 'Consistent coverage',
     duration: 'Duration',
     zoneDistribution: 'Zone Distribution',
+    zoneNote: 'Share of time with apparently consistent data. Suspect, unavailable and no-data time are not assigned to zones.',
     noZones: 'Not enough eligible data for zone analysis.',
+    maxHrSetting: (bpm: number) => `Max HR used: ${bpm} bpm (fixed at session start)`,
+    percentOfMax: (pct: number) => `${pct}% of max HR`,
+    notInZones: 'Not in zones',
+    suspectTime: 'Suspect',
+    unavailableTime: 'Unavailable',
+    noDataTime: 'No data',
+    interruptions: (count: number) =>
+      `App left the foreground ${count} time${count === 1 ? '' : 's'}; data may be missing for those periods.`,
+    clockDiscrepancy: (seconds: number) =>
+      `Session timer and phone clock differ by ${seconds} s (the phone may have suspended the timer). Duration shown uses the session timer.`,
+    zoneShortLabel: {
+      below: '<Z1', Z1: 'Z1', Z2: 'Z2', Z3: 'Z3', Z4: 'Z4', Z5: 'Z5',
+    },
+    zoneName: {
+      below: 'Below Zone 1', Z1: 'Zone 1', Z2: 'Zone 2', Z3: 'Zone 3', Z4: 'Zone 4', Z5: 'Zone 5',
+    },
+    zoneA11y: (name: string, pct: number, range: string) => `${name} (${range} bpm): ${pct}%`,
     unitBpm: 'bpm',
     unitPercent: '%',
+  },
+  settings: {
+    heartRate: 'Heart Rate',
+    maxHr: 'Max HR',
+    maxHrA11y: 'Maximum heart rate in beats per minute',
+    unitBpm: 'bpm',
+    maxHrError: (min: number, max: number) => `Enter a whole number between ${min} and ${max}.`,
+    maxHrSaved: (bpm: number) => `Using ${bpm} bpm. Applies to the next session.`,
+    maxHrHint: (demo: number) =>
+      `${demo} is a demo value only. Use your actual measured max HR. This is an experimental prototype; do not use for medical monitoring.`,
+    defaultSport: 'Default Sport',
+    defaultSportHint: 'Sport can also be changed before each session in Live.',
+    devices: 'Devices',
+    about: 'About',
+    aboutText:
+      'Pulse Performance v0.1 (Milestone 05)\nBLE heart rate sensors and simulated mode supported.\nSessions are kept in memory until local storage arrives.\nNot a medical device. For research use only.',
   },
   trend: {
     empty: 'No trend data yet',

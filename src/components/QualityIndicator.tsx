@@ -3,15 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, FontSize, Radius } from './theme';
 import { strings } from '../strings';
-import type { QualityCoverage } from '../domain/signalQuality';
-import type { QualityReason, SignalQuality } from '../domain/types';
+import type { QualityReason, SignalQuality, TimeCoverage } from '../domain/types';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
 interface QualityIndicatorProps {
   quality: SignalQuality;
   reasons: QualityReason[];
-  coverage: QualityCoverage;
+  coverage: TimeCoverage;
 }
 
 /** Distinct icon shape per state so quality is never conveyed by color alone. */
@@ -29,18 +28,26 @@ const COLORS: Record<SignalQuality, string> = {
   unknown: Colors.textSecondary,
 };
 
-const ORDER: SignalQuality[] = ['consistent', 'suspect', 'unavailable', 'unknown'];
+const pct = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
-export function formatCoverage(coverage: QualityCoverage): string {
-  if (coverage.total === 0) return strings.quality.coverageNone;
-  const parts = ORDER.map(
-    q => `${strings.quality[q]} ${Math.round(coverage.fractions[q] * 100)}%`,
-  );
+/**
+ * Time-weighted coverage text. 'unknown' (e.g. not connected) and 'noData'
+ * (no fresh sample) are shown together as "No data".
+ */
+export function formatCoverage(coverage: TimeCoverage): string {
+  if (coverage.durationMs <= 0) return strings.quality.coverageNone;
+  const f = coverage.fractions;
+  const parts = [
+    `${strings.quality.consistent} ${pct(f.consistent)}`,
+    `${strings.quality.suspect} ${pct(f.suspect)}`,
+    `${strings.quality.unavailable} ${pct(f.unavailable)}`,
+    `${strings.quality.noData} ${pct(f.unknown + f.noData)}`,
+  ];
   return `${strings.quality.coverage}: ${parts.join(' · ')}`;
 }
 
 /**
- * Current sample quality (icon + text + reasons) and provisional coverage.
+ * Current sample quality (icon + text + reasons) and time-weighted coverage.
  * Heuristics are experimental; labels never claim accuracy.
  */
 export default function QualityIndicator({ quality, reasons, coverage }: QualityIndicatorProps) {

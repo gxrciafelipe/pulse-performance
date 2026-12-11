@@ -1,6 +1,5 @@
 import {
   assessSampleQuality,
-  computeQualityCoverage,
   computeRrMismatch,
   DEFAULT_QUALITY_THRESHOLDS,
   hasRepeatedArtifactRr,
@@ -8,7 +7,6 @@ import {
   type QualityInput,
   type QualityThresholds,
 } from '../signalQuality';
-import { FIXTURE_SAMPLES_BASIC, FIXTURE_SAMPLES_EMPTY } from '../../testing/fixtures';
 
 const T = DEFAULT_QUALITY_THRESHOLDS;
 
@@ -227,20 +225,5 @@ describe('assessSampleQuality — optional upper limit', () => {
     const r = assessSampleQuality(input({ bpm: 201, rrMs: [] }), [], t);
     expect(r.quality).toBe('suspect');
     expect(r.reasons).toContain('above_configured_limit');
-  });
-});
-
-describe('computeQualityCoverage', () => {
-  test('empty samples → zero totals and fractions', () => {
-    const c = computeQualityCoverage(FIXTURE_SAMPLES_EMPTY);
-    expect(c.total).toBe(0);
-    expect(c.fractions).toEqual({ consistent: 0, suspect: 0, unavailable: 0, unknown: 0 });
-  });
-
-  test('counts by quality', () => {
-    const c = computeQualityCoverage(FIXTURE_SAMPLES_BASIC);
-    expect(c.total).toBe(13);
-    expect(c.counts).toEqual({ consistent: 10, suspect: 1, unavailable: 2, unknown: 0 });
-    expect(c.fractions.consistent).toBeCloseTo(10 / 13);
   });
 });
