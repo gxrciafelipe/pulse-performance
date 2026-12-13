@@ -89,6 +89,33 @@ describe('MockSensorAdapter', () => {
     adapter.stop();
   });
 
+  test('long sessions never emit 0 or negative BPM (1 h)', () => {
+    const adapter = new MockSensorAdapter();
+    const bpms: number[] = [];
+    adapter.onSample(s => { if (s.bpm !== null) bpms.push(s.bpm); });
+    adapter.start();
+    jest.advanceTimersByTime(3_600_000);
+    adapter.stop();
+    expect(bpms.length).toBeGreaterThan(3000);
+    expect(Math.min(...bpms)).toBeGreaterThan(0);
+    expect(Math.min(...bpms.slice(-600))).toBeGreaterThanOrEqual(75); // plateau ~80 ±5
+  });
+
+  test('elapsed time follows the injected monotonic clock', () => {
+    let mono = 50_000;
+    const adapter = new MockSensorAdapter({
+      clock: { monotonicMs: () => mono, nowUtcMs: () => 1_700_000_000_000 + mono, isMonotonic: true },
+    });
+    const samples: import('../../domain/types').HrSample[] = [];
+    adapter.onSample(s => samples.push(s));
+    adapter.start();
+    mono += 500;
+    jest.advanceTimersByTime(500);
+    expect(samples[0].elapsedMs).toBe(500);
+    expect(samples[0].timestampMs).toBe(1_700_000_050_500);
+    adapter.stop();
+  });
+
   test('battery percent is non-null', () => {
     const adapter = new MockSensorAdapter();
     expect(adapter.batteryPercent).not.toBeNull();

@@ -1,133 +1,112 @@
-import { getZoneForBpm, computeZoneDistribution } from '../zones';
-import type { HrSample } from '../types';
+import {
+  getZoneForBpm,
+  percentOfMaxHr,
+  zoneBpmRange,
+  ZONE_DEFINITIONS,
+} from '../zones';
+import type { ZoneLabel } from '../types';
 
-const MAX_HR = 200;
-
-describe('getZoneForBpm', () => {
-  test('returns null for null bpm', () => {
-    expect(getZoneForBpm(null, MAX_HR)).toBeNull();
-  });
-
-  test('returns null for maxHR = 0', () => {
-    expect(getZoneForBpm(100, 0)).toBeNull();
-  });
-
-  test('below zone: bpm < 50% of maxHR', () => {
-    expect(getZoneForBpm(99, MAX_HR)).toBe('below');  // 49.5%
-  });
-
-  test('Z1 lower boundary: exactly 50% of maxHR', () => {
-    expect(getZoneForBpm(100, MAX_HR)).toBe('Z1');    // 50.0%
-  });
-
-  test('Z1 upper boundary: 59.9% — still Z1', () => {
-    expect(getZoneForBpm(119, MAX_HR)).toBe('Z1');    // 59.5%
-  });
-
-  test('Z2 lower boundary: exactly 60% of maxHR', () => {
-    expect(getZoneForBpm(120, MAX_HR)).toBe('Z2');    // 60.0%
-  });
-
-  test('Z2 upper boundary: 69.9% — still Z2', () => {
-    expect(getZoneForBpm(139, MAX_HR)).toBe('Z2');    // 69.5%
-  });
-
-  test('Z3 lower boundary: exactly 70%', () => {
-    expect(getZoneForBpm(140, MAX_HR)).toBe('Z3');    // 70.0%
-  });
-
-  test('Z3 upper boundary: 79.9% — still Z3', () => {
-    expect(getZoneForBpm(159, MAX_HR)).toBe('Z3');    // 79.5%
-  });
-
-  test('Z4 lower boundary: exactly 80%', () => {
-    expect(getZoneForBpm(160, MAX_HR)).toBe('Z4');    // 80.0%
-  });
-
-  test('Z4 upper boundary: 89.9% — still Z4', () => {
-    expect(getZoneForBpm(179, MAX_HR)).toBe('Z4');    // 89.5%
-  });
-
-  test('Z5 lower boundary: exactly 90%', () => {
-    expect(getZoneForBpm(180, MAX_HR)).toBe('Z5');    // 90.0%
-  });
-
-  test('Z5: bpm above maxHR remains Z5 (no clamping)', () => {
-    expect(getZoneForBpm(220, MAX_HR)).toBe('Z5');
+describe('getZoneForBpm — exact boundaries at max HR 200', () => {
+  const cases: [number, ZoneLabel][] = [
+    [99, 'below'],  // 49.5%
+    [100, 'Z1'],    // 50% exactly
+    [119, 'Z1'],    // 59.5%
+    [120, 'Z2'],    // 60%
+    [139, 'Z2'],
+    [140, 'Z3'],    // 70%
+    [159, 'Z3'],
+    [160, 'Z4'],    // 80%
+    [179, 'Z4'],
+    [180, 'Z5'],    // 90%
+    [200, 'Z5'],    // 100%
+    [230, 'Z5'],    // 115%: above max, never clamped
+  ];
+  test.each(cases)('%i bpm → %s', (bpm, zone) => {
+    expect(getZoneForBpm(bpm, 200)).toBe(zone);
   });
 });
 
-describe('computeZoneDistribution', () => {
-  const makeGoodSample = (elapsedMs: number, bpm: number): HrSample => ({
-    elapsedMs,
-    timestampMs: Date.now(),
-    bpm,
-    quality: 'consistent',
-    reasons: [],
-    rrMs: null,
-    contact: null,
-    source: 'mock',
+describe('getZoneForBpm — boundaries that are inexact in floating point', () => {
+  // 117/195 = 0.6 exactly in reals; 0.6 * 195 = 116.99999999999999 in float.
+  test('117 bpm at max 195 is exactly 60% → Z2', () => {
+    expect(getZoneForBpm(117, 195)).toBe('Z2');
+    expect(getZoneForBpm(116, 195)).toBe('Z1');
   });
 
-  const makeSuspectSample = (elapsedMs: number, bpm: number): HrSample => ({
-    elapsedMs,
-    timestampMs: Date.now(),
-    bpm,
-    quality: 'suspect',
-    reasons: [],
-    rrMs: null,
-    contact: null,
-    source: 'mock',
+  test('max 195: 97 below, 98 Z1 (50% = 97.5)', () => {
+    expect(getZoneForBpm(97, 195)).toBe('below');
+    expect(getZoneForBpm(98, 195)).toBe('Z1');
   });
 
-  test('empty samples returns zero distribution', () => {
-    const result = computeZoneDistribution([], MAX_HR);
-    expect(result.totalEligibleMs).toBe(0);
-    expect(result.timeMs.Z1).toBe(0);
+  test('every integer bpm at several max HR values matches integer arithmetic', () => {
+    for (const maxHr of [150, 177, 190, 195, 203]) {
+      for (let bpm = 1; bpm <= 260; bpm++) {
+        const pct100 = bpm * 100;
+        const expected: ZoneLabel =
+          pct100 >= 90 * maxHr ? 'Z5'
+          : pct100 >= 80 * maxHr ? 'Z4'
+          : pct100 >= 70 * maxHr ? 'Z3'
+          : pct100 >= 60 * maxHr ? 'Z2'
+          : pct100 >= 50 * maxHr ? 'Z1'
+          : 'below';
+        expect(getZoneForBpm(bpm, maxHr)).toBe(expected);
+      }
+    }
+  });
+});
+
+describe('getZoneForBpm — invalid input', () => {
+  test('null bpm → null', () => {
+    expect(getZoneForBpm(null, 200)).toBeNull();
+  });
+  test('max HR 0, negative or NaN → null', () => {
+    expect(getZoneForBpm(100, 0)).toBeNull();
+    expect(getZoneForBpm(100, -5)).toBeNull();
+    expect(getZoneForBpm(100, NaN)).toBeNull();
+  });
+  test('zero, negative or non-finite bpm → null (0 BPM is never a real value)', () => {
+    expect(getZoneForBpm(0, 200)).toBeNull();
+    expect(getZoneForBpm(-1, 200)).toBeNull();
+    expect(getZoneForBpm(Infinity, 200)).toBeNull();
+  });
+});
+
+describe('percentOfMaxHr', () => {
+  test('above max is reported as observed, unclamped', () => {
+    expect(percentOfMaxHr(230, 200)).toBe(115);
+  });
+  test('null when unknown', () => {
+    expect(percentOfMaxHr(null, 200)).toBeNull();
+    expect(percentOfMaxHr(150, 0)).toBeNull();
+  });
+});
+
+describe('zoneBpmRange', () => {
+  test('ranges at max 195 agree with getZoneForBpm', () => {
+    for (const def of ZONE_DEFINITIONS) {
+      const range = zoneBpmRange(def, 195);
+      expect(range).not.toBeNull();
+      const { minBpm, maxBpm } = range!;
+      expect(getZoneForBpm(minBpm, 195)).toBe(def.label);
+      if (maxBpm !== null) {
+        expect(getZoneForBpm(maxBpm, 195)).toBe(def.label);
+        expect(getZoneForBpm(maxBpm + 1, 195)).not.toBe(def.label);
+      }
+      if (minBpm > 0) expect(getZoneForBpm(minBpm - 1, 195)).not.toBe(def.label);
+    }
   });
 
-  test('single sample returns zero (need at least 2 for intervals)', () => {
-    const result = computeZoneDistribution([makeGoodSample(0, 120)], MAX_HR);
-    expect(result.totalEligibleMs).toBe(0);
+  test('Z2 at max 195 is 117–136', () => {
+    const z2 = ZONE_DEFINITIONS.find(d => d.label === 'Z2')!;
+    expect(zoneBpmRange(z2, 195)).toEqual({ minBpm: 117, maxBpm: 136 });
   });
 
-  test('allocates interval to first sample zone', () => {
-    const samples = [
-      makeGoodSample(0, 120),    // Z2 (60% of 200)
-      makeGoodSample(1000, 160), // Z3
-    ];
-    const result = computeZoneDistribution(samples, MAX_HR);
-    expect(result.timeMs.Z2).toBe(1000);
-    expect(result.totalEligibleMs).toBe(1000);
+  test('Z5 has no upper bound', () => {
+    const z5 = ZONE_DEFINITIONS.find(d => d.label === 'Z5')!;
+    expect(zoneBpmRange(z5, 200)).toEqual({ minBpm: 180, maxBpm: null });
   });
 
-  test('excludes suspect quality intervals', () => {
-    const samples = [
-      makeSuspectSample(0, 120),
-      makeGoodSample(1000, 160),
-    ];
-    const result = computeZoneDistribution(samples, MAX_HR);
-    expect(result.totalEligibleMs).toBe(0);
-  });
-
-  test('excludes null bpm intervals', () => {
-    const samples: HrSample[] = [
-      { elapsedMs: 0, timestampMs: 0, bpm: null, quality: 'unavailable', reasons: [], rrMs: null, contact: null, source: 'mock' },
-      makeGoodSample(1000, 160),
-    ];
-    const result = computeZoneDistribution(samples, MAX_HR);
-    expect(result.totalEligibleMs).toBe(0);
-  });
-
-  test('multiple zones accumulated correctly', () => {
-    const samples = [
-      makeGoodSample(0, 120),    // Z2: 1000ms
-      makeGoodSample(1000, 160), // Z4: 1000ms
-      makeGoodSample(2000, 180), // Z5: (last interval not counted)
-    ];
-    const result = computeZoneDistribution(samples, MAX_HR);
-    expect(result.timeMs.Z2).toBe(1000);
-    expect(result.timeMs.Z4).toBe(1000);
-    expect(result.totalEligibleMs).toBe(2000);
+  test('invalid max HR → null', () => {
+    expect(zoneBpmRange(ZONE_DEFINITIONS[0], 0)).toBeNull();
   });
 });

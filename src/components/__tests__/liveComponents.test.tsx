@@ -3,7 +3,7 @@ import StatusBadge from '../StatusBadge';
 import QualityIndicator, { formatCoverage } from '../QualityIndicator';
 import BpmGauge from '../BpmGauge';
 import { buildTrendSegments } from '../TrendChart';
-import { computeQualityCoverage } from '../../domain/signalQuality';
+import { computeSessionStats } from '../../domain/sessionMath';
 import { formatRr } from '../../features/live/format';
 import { hasA11yLabel, hasTestId, hasText, renderTree } from '../../testing/renderText';
 import type { HrSample, SignalQuality } from '../../domain/types';
@@ -40,7 +40,9 @@ describe('StatusBadge', () => {
 
 describe('QualityIndicator', () => {
   test('shows quality as text and reasons, with an accessible label', () => {
-    const coverage = computeQualityCoverage([s(0, 80, 'consistent'), s(1000, 200, 'suspect')]);
+    const { coverage } = computeSessionStats(
+      [s(0, 80, 'consistent'), s(1000, 200, 'suspect')], 2000, 195,
+    );
     const tree = renderTree(
       <QualityIndicator quality="suspect" reasons={['rr_repeated_4000']} coverage={coverage} />,
     );
@@ -48,12 +50,21 @@ describe('QualityIndicator', () => {
     expect(hasText(tree, '· repeated 4000 ms RR')).toBe(true);
     expect(hasA11yLabel(tree, 'Signal quality: Suspect (repeated 4000 ms RR)')).toBe(true);
     expect(
-      hasText(tree, 'Coverage: Apparently consistent 50% · Suspect 50% · Unavailable 0% · Unknown 0%'),
+      hasText(tree, 'Coverage by time: Apparently consistent 50% · Suspect 50% · Unavailable 0% · No data 0%'),
     ).toBe(true);
   });
 
-  test('coverage text when there are no samples', () => {
-    expect(formatCoverage(computeQualityCoverage([]))).toBe('Coverage: no samples yet');
+  test('coverage text when there is no elapsed time', () => {
+    expect(formatCoverage(computeSessionStats([], 0, 195).coverage)).toBe('Coverage: no data yet');
+  });
+
+  test('unknown and no-data time are shown together as No data', () => {
+    const samples = [s(0, 80, 'consistent'), { ...s(1000, null, 'unknown'), reasons: ['not_connected' as const] }];
+    // 0–1000 consistent, 1000–4000 unknown (freshness), 4000–10000 no data
+    const { coverage } = computeSessionStats(samples, 10000, 195);
+    expect(formatCoverage(coverage)).toBe(
+      'Coverage by time: Apparently consistent 10% · Suspect 0% · Unavailable 0% · No data 90%',
+    );
   });
 });
 

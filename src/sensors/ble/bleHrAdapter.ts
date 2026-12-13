@@ -18,6 +18,7 @@ import {
   type QualityHistoryEntry,
   type QualityThresholds,
 } from '../../domain/signalQuality';
+import { DEFAULT_FRESHNESS_MS } from '../../domain/sessionMath';
 import type {
   BatteryListener,
   HrSampleListener,
@@ -29,8 +30,11 @@ import { systemClock, type Clock } from '../clock';
 import type { HrPacket } from './connectionManager';
 import { parseHeartRateMeasurement } from './heartRateMeasurement';
 
-/** Default freshness timeout. Experimental; verify against the sensor's notification cadence. */
-export const DEFAULT_STALE_TIMEOUT_MS = 3000;
+/**
+ * Default stale timeout. Same value as the session freshness timeout so the UI
+ * "no fresh data" state and session statistics agree. Experimental.
+ */
+export const DEFAULT_STALE_TIMEOUT_MS = DEFAULT_FRESHNESS_MS;
 const HISTORY_SIZE = 10;
 
 /** The subset of the connection manager this adapter needs (eases testing). */

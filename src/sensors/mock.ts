@@ -7,7 +7,7 @@
  *   Phase 2 (60–70s): no_signal (contact lost)
  *   Phase 3 (70–80s): reconnecting
  *   Phase 4 (80–90s): connected, suspect quality, erratic values
- *   Phase 5 (90s+):   connected, consistent quality, BPM 130→80 (cooldown)
+ *   Phase 5 (90s+):   connected, consistent quality, BPM 130→80 (cooldown), then ~80 plateau
  *
  * All samples are labeled source: 'mock'. Simulated mode must be shown clearly.
  */
@@ -20,6 +20,7 @@ import type {
   HrSampleListener,
   BatteryListener,
 } from './contracts';
+import { systemClock, type Clock } from './clock';
 
 const SAMPLE_INTERVAL_MS = 1000;
 
@@ -61,7 +62,8 @@ const PHASES: Phase[] = [
   {
     startS: 90, endS: Infinity,
     state: 'connected', quality: 'consistent', reasons: [],
-    bpmFn: (s) => Math.round(130 - ((s - 90) / 60) * 50 + 5 * Math.sin(s * 0.4)),
+    // Cooldown to ~80 bpm, then plateau: values never fall to 0 or below in long sessions.
+    bpmFn: (s) => Math.round(Math.max(80, 130 - ((s - 90) / 60) * 50) + 5 * Math.sin(s * 0.4)),
   },
 ];
 
@@ -87,11 +89,17 @@ export class MockSensorAdapter implements SensorAdapter {
   private _state: SensorState = 'idle';
   private _batteryPercent: number | null = 72;
   private _intervalId: ReturnType<typeof setInterval> | null = null;
-  private _startTimeMs: number | null = null;
+  /** Monotonic start time; null when stopped */
+  private _startMonoMs: number | null = null;
+  private readonly _clock: Clock;
 
   private _stateListeners: Set<SensorStateListener> = new Set();
   private _sampleListeners: Set<HrSampleListener> = new Set();
   private _batteryListeners: Set<BatteryListener> = new Set();
+
+  constructor(options: { clock?: Clock } = {}) {
+    this._clock = options.clock ?? systemClock;
+  }
 
   get state(): SensorState { return this._state; }
   get batteryPercent(): number | null { return this._batteryPercent; }
@@ -99,11 +107,11 @@ export class MockSensorAdapter implements SensorAdapter {
   start(): void {
     if (this._intervalId !== null) return;
 
-    this._startTimeMs = Date.now();
+    this._startMonoMs = this._clock.monotonicMs();
     this._emitState('connecting');
 
     setTimeout(() => {
-      if (this._startTimeMs === null) return;
+      if (this._startMonoMs === null) return;
       this._emitState('connected');
       this._tick();
       this._intervalId = setInterval(() => this._tick(), SAMPLE_INTERVAL_MS);
@@ -115,7 +123,7 @@ export class MockSensorAdapter implements SensorAdapter {
       clearInterval(this._intervalId);
       this._intervalId = null;
     }
-    this._startTimeMs = null;
+    this._startMonoMs = null;
     this._emitState('idle');
   }
 
@@ -135,10 +143,10 @@ export class MockSensorAdapter implements SensorAdapter {
   }
 
   private _tick(): void {
-    if (this._startTimeMs === null) return;
+    if (this._startMonoMs === null) return;
 
-    const nowMs = Date.now();
-    const elapsedMs = nowMs - this._startTimeMs;
+    // Elapsed time from the monotonic clock; UTC only for the stored timestamp.
+    const elapsedMs = this._clock.monotonicMs() - this._startMonoMs;
     const elapsedS = elapsedMs / 1000;
 
     const phase = getPhase(elapsedS);
@@ -151,7 +159,7 @@ export class MockSensorAdapter implements SensorAdapter {
 
     const sample: HrSample = {
       elapsedMs,
-      timestampMs: nowMs,
+      timestampMs: this._clock.nowUtcMs(),
       bpm,
       quality: phase.quality,
       reasons: phase.reasons,

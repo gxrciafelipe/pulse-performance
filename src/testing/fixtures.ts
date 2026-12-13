@@ -5,10 +5,12 @@
  */
 import type { HrSample, Session } from '../domain/types';
 
-function sample(
+/** Builds a synthetic sample; elapsedMs doubles as the UTC timestamp. */
+export function sample(
   elapsedMs: number,
   bpm: number | null,
   quality: HrSample['quality'],
+  overrides: Partial<HrSample> = {},
 ): HrSample {
   return {
     elapsedMs,
@@ -19,6 +21,7 @@ function sample(
     rrMs: null,
     contact: null,
     source: 'mock',
+    ...overrides,
   };
 }
 
@@ -58,5 +61,10 @@ export const FIXTURE_SESSION_BASIC: Session = {
   endedAt: 60000,
   durationMs: 60000,
   status: 'ended',
+  maxHr: 195,
+  wallClockDurationMs: 60000,
   samples: FIXTURE_SAMPLES_BASIC,
+  interruptions: [],
+  rejectedSourceCount: 0,
+  rejectedOrderCount: 0,
 };

@@ -52,6 +52,8 @@ export type SignalQuality = 'consistent' | 'suspect' | 'unavailable' | 'unknown'
  * - above_configured_limit: BPM above an optional, owner-configured limit
  * - no_cross_check: no RR and no contact support, nothing to cross-check against
  * - rr_anomaly: RR field present but irregular (flag without data, odd byte, zero RR)
+ * - rr_irregular: consecutive RR intervals repeatedly jump by more than a configured
+ *   fraction (experimental acquisition-noise heuristic; not a physiological finding)
  */
 export type QualityReason =
   | 'malformed'
@@ -65,7 +67,8 @@ export type QualityReason =
   | 'abrupt_change'
   | 'above_configured_limit'
   | 'no_cross_check'
-  | 'rr_anomaly';
+  | 'rr_anomaly'
+  | 'rr_irregular';
 
 /** Contact status per Bluetooth SIG Heart Rate Measurement flags bits 1–2. */
 export type HrContactStatus = 'unsupported' | 'not_detected' | 'detected';
@@ -157,15 +160,41 @@ export interface HrSample {
 
 export type SessionStatus = 'idle' | 'running' | 'ended';
 
+/**
+ * Period in which the app was not in the foreground, in session elapsed ms.
+ * Informational only: no samples are synthesized for it.
+ */
+export interface SessionInterruption {
+  fromElapsedMs: number;
+  /** null while the interruption is still ongoing */
+  toElapsedMs: number | null;
+}
+
 export interface Session {
   id: string;
   sport: Sport;
   source: SampleSource;
-  startedAt: number; // UTC ms
+  /** UTC ms at start */
+  startedAt: number;
+  /** UTC ms at end, derived as startedAt + durationMs (monotonic) */
   endedAt: number | null;
+  /** Monotonic duration in ms; null while running */
   durationMs: number | null;
   status: SessionStatus;
+  /** Max HR snapshot used for zones; fixed at session start */
+  maxHr: number;
+  /**
+   * Wall-clock (UTC) duration recorded at end, for comparison with the
+   * monotonic durationMs; null while running or when not recorded.
+   */
+  wallClockDurationMs: number | null;
+  /** Accepted samples, non-decreasing elapsedMs, single source */
   samples: HrSample[];
+  interruptions: SessionInterruption[];
+  /** Samples rejected because their source differs from the session source */
+  rejectedSourceCount: number;
+  /** Samples rejected because elapsedMs went backwards or was invalid */
+  rejectedOrderCount: number;
 }
 
 // ─── Zones ───────────────────────────────────────────────────────────────────
@@ -180,17 +209,34 @@ export type ZoneLabel = 'below' | 'Z1' | 'Z2' | 'Z3' | 'Z4' | 'Z5';
 export interface ZoneDistribution {
   /** Time in ms for each zone, keyed by label */
   timeMs: Record<ZoneLabel, number>;
-  /** Total eligible time in ms (excludes unknown-quality gaps) */
+  /** Sum of all zone times: consistent time with a usable BPM and valid max HR */
   totalEligibleMs: number;
 }
 
 // ─── Session statistics ───────────────────────────────────────────────────────
 
-export interface SessionStats {
-  avgBpm: number | null;
-  maxBpm: number | null;
+/**
+ * Time-weighted coverage. Buckets partition the whole duration:
+ * consistent + suspect + unavailable + unknown + noData = durationMs.
+ */
+export interface TimeCoverage {
   durationMs: number;
+  ms: Record<CoverageBucket, number>;
+  /** Fractions 0–1 of durationMs; all 0 when durationMs is 0 */
+  fractions: Record<CoverageBucket, number>;
+}
+
+/** Quality buckets plus 'noData' (before first sample, beyond freshness, after last sample). */
+export type CoverageBucket = SignalQuality | 'noData';
+
+export interface SessionStats {
+  durationMs: number;
+  /** Time-weighted mean over consistent windows; unrounded; null if none */
+  avgBpm: number | null;
+  /** Highest consistent BPM; never clamped; null if none */
+  maxBpm: number | null;
+  /** maxBpm as percent of the session max HR; may exceed 100; null if unknown */
+  maxPercentOfMaxHr: number | null;
   zones: ZoneDistribution;
-  /** Fraction of samples with apparently consistent quality (0–1), by sample count */
-  consistentCoverage: number;
+  coverage: TimeCoverage;
 }

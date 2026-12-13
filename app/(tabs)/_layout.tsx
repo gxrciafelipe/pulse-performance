@@ -5,6 +5,12 @@ import type { ColorValue } from 'react-native';
 import { Colors } from '@/components/theme';
 import { LiveSessionProvider } from '@/features/live/LiveSessionContext';
 import { BleProvider } from '@/sensors/ble/BleContext';
+import {
+  SettingsProvider,
+  shouldBlockLeavingSettings,
+  useSettings,
+} from '@/features/settings/SettingsContext';
+import { showFixMaxHrAlert } from '@/features/settings/fixMaxHrAlert';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -22,9 +28,28 @@ function makeTabIcon(name: IoniconsName, focusedName: IoniconsName) {
 
 export default function TabLayout() {
   return (
+    <SettingsProvider>
     <BleProvider>
     <LiveSessionProvider>
+      <GuardedTabs />
+    </LiveSessionProvider>
+    </BleProvider>
+    </SettingsProvider>
+  );
+}
+
+function GuardedTabs() {
+  const { maxHr, maxHrInputInvalid } = useSettings();
+  return (
     <Tabs
+      screenListeners={({ route }) => ({
+        tabPress: e => {
+          if (shouldBlockLeavingSettings(maxHrInputInvalid, route.name)) {
+            e.preventDefault();
+            showFixMaxHrAlert(maxHr);
+          }
+        },
+      })}
       screenOptions={{
         headerStyle: { backgroundColor: Colors.background },
         headerTintColor: Colors.textPrimary,
@@ -51,7 +76,5 @@ export default function TabLayout() {
         options={{ title: 'Settings', tabBarIcon: makeTabIcon('settings-outline', 'settings') }}
       />
     </Tabs>
-    </LiveSessionProvider>
-    </BleProvider>
   );
 }

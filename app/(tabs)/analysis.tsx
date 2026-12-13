@@ -1,109 +1,32 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Colors, FontSize, Radius } from '@/components/theme';
 import SummaryCard from '@/components/SummaryCard';
+import ZoneDistribution from '@/components/ZoneDistribution';
+import { formatCoverage } from '@/components/QualityIndicator';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
+import { formatBpm, formatMinSec } from '@/features/live/format';
 import { computeSessionStats } from '@/domain/sessionMath';
-import { ZONE_DEFINITIONS } from '@/domain/zones';
-import type { ZoneLabel } from '@/domain/types';
+import { clockDiscrepancyMs } from '@/domain/sessionEngine';
+import { SPORTS } from '@/domain/types';
 import { strings } from '@/strings';
 
-const DEFAULT_MAX_HR = 190;
-
-function formatMs(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
-  return `${m}m ${s}s`;
-}
-
-function ZoneBar({
-  label,
-  timeMs,
-  totalMs,
-  color,
-  name,
-}: {
-  label: ZoneLabel;
-  timeMs: number;
-  totalMs: number;
-  color: string;
-  name: string;
-}) {
-  const fraction = totalMs > 0 ? timeMs / totalMs : 0;
-  const pct = Math.round(fraction * 100);
-
-  return (
-    <View style={zoneStyles.row} accessible accessibilityLabel={`${name}: ${pct}%`}>
-      <Text style={zoneStyles.label}>{label}</Text>
-      <View style={zoneStyles.barTrack}>
-        <View style={[zoneStyles.barFill, { flex: fraction, backgroundColor: color }]} />
-        <View style={{ flex: 1 - fraction }} />
-      </View>
-      <Text style={zoneStyles.pct}>{pct}%</Text>
-      <Text style={zoneStyles.time}>{formatMs(timeMs)}</Text>
-    </View>
-  );
-}
-
-const zoneStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  label: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-    width: 36,
-    textAlign: 'right',
-  },
-  barTrack: {
-    flex: 1,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: Colors.border,
-    flexDirection: 'row',
-    overflow: 'hidden',
-  },
-  barFill: {
-    borderRadius: 6,
-  },
-  pct: {
-    color: Colors.textPrimary,
-    fontSize: FontSize.sm,
-    width: 36,
-    textAlign: 'right',
-  },
-  time: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    width: 52,
-    textAlign: 'right',
-  },
-});
-
 export default function AnalysisScreen() {
-  const { lastSession, status, samples, sport, elapsedMs, source } = useLiveSession();
+  const { currentSession, lastSession, elapsedMs } = useLiveSession();
 
-  // Show current running session or last ended session
-  const session = lastSession ?? (
-    status === 'running'
-      ? {
-          id: 'current',
-          sport,
-          source: source ?? 'mock',
-          startedAt: Date.now() - elapsedMs,
-          endedAt: null,
-          durationMs: null,
-          status: 'running' as const,
-          samples,
-        }
-      : null
-  );
+  // A running session takes precedence over the last ended one.
+  const session = currentSession ?? lastSession;
 
-  if (session === null) {
+  const stats = useMemo(() => {
+    if (session === null) return null;
+    const lastSampleMs = session.samples.length > 0
+      ? session.samples[session.samples.length - 1].elapsedMs
+      : 0;
+    const durationMs = session.durationMs ?? Math.max(elapsedMs, lastSampleMs);
+    return computeSessionStats(session.samples, durationMs, session.maxHr);
+  }, [session, elapsedMs]);
+
+  if (session === null || stats === null) {
     return (
       <View style={styles.empty}>
         <Text style={styles.emptyTitle}>{strings.analysis.emptyTitle}</Text>
@@ -112,62 +35,66 @@ export default function AnalysisScreen() {
     );
   }
 
-  const stats = computeSessionStats(session, DEFAULT_MAX_HR);
-  const { zones } = stats;
-
-  const coveragePct = Math.round(stats.consistentCoverage * 100);
+  const sportLabel = SPORTS.find(s => s.value === session.sport)?.label ?? session.sport;
+  const sourceLabel = session.source === 'mock' ? strings.source.simulated : strings.source.liveSensor;
+  const coveragePct = Math.round(stats.coverage.fractions.consistent * 100);
+  const maxPct = stats.maxPercentOfMaxHr !== null ? Math.round(stats.maxPercentOfMaxHr) : null;
+  const interruptions = session.interruptions.length;
+  const discrepancyMs = clockDiscrepancyMs(session);
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.sessionLabel}>
-        {session.status === 'running' ? strings.analysis.liveSession : strings.analysis.lastSession} · {session.sport}
+        {session.status === 'running' ? strings.analysis.liveSession : strings.analysis.lastSession}
         {' · '}
-        {session.source === 'mock' ? strings.source.simulated : strings.source.liveSensor}
+        {sportLabel}
+        {' · '}
+        {sourceLabel}
       </Text>
+      <Text style={styles.meta}>{strings.analysis.maxHrSetting(session.maxHr)}</Text>
 
       {/* Summary cards */}
       <View style={styles.cardRow}>
         <SummaryCard
           label={strings.analysis.avgHr}
-          value={stats.avgBpm !== null ? String(stats.avgBpm) : null}
+          value={formatBpm(stats.avgBpm)}
           unit={strings.analysis.unitBpm}
         />
         <SummaryCard
           label={strings.analysis.maxHr}
-          value={stats.maxBpm !== null ? String(stats.maxBpm) : null}
+          value={formatBpm(stats.maxBpm)}
           unit={strings.analysis.unitBpm}
           accent
         />
       </View>
+      {maxPct !== null && (
+        <Text style={styles.meta} testID="max-percent">{strings.analysis.percentOfMax(maxPct)}</Text>
+      )}
       <View style={styles.cardRow}>
         <SummaryCard
           label={strings.analysis.coverage}
-          value={`${coveragePct}`}
+          value={stats.durationMs > 0 ? `${coveragePct}` : null}
           unit={strings.analysis.unitPercent}
         />
         <SummaryCard
           label={strings.analysis.duration}
-          value={formatMs(stats.durationMs)}
+          value={formatMinSec(stats.durationMs)}
         />
       </View>
+      <Text style={styles.meta}>{formatCoverage(stats.coverage)}</Text>
+      {interruptions > 0 && (
+        <Text style={styles.meta}>{strings.analysis.interruptions(interruptions)}</Text>
+      )}
+      {discrepancyMs !== null && (
+        <Text style={styles.meta} testID="clock-discrepancy">
+          {strings.analysis.clockDiscrepancy(Math.round(Math.abs(discrepancyMs) / 1000))}
+        </Text>
+      )}
 
       {/* Zone distribution */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{strings.analysis.zoneDistribution}</Text>
-        {zones.totalEligibleMs === 0 ? (
-          <Text style={styles.noZones}>{strings.analysis.noZones}</Text>
-        ) : (
-          ZONE_DEFINITIONS.map(def => (
-            <ZoneBar
-              key={def.label}
-              label={def.label}
-              name={def.name}
-              timeMs={zones.timeMs[def.label]}
-              totalMs={zones.totalEligibleMs}
-              color={def.color}
-            />
-          ))
-        )}
+        <ZoneDistribution stats={stats} maxHr={session.maxHr} />
       </View>
     </ScrollView>
   );
@@ -207,6 +134,11 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.6,
   },
+  meta: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    textAlign: 'center',
+  },
   cardRow: {
     flexDirection: 'row',
     gap: 8,
@@ -222,9 +154,5 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     fontWeight: '700',
     marginBottom: 12,
-  },
-  noZones: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
   },
 });

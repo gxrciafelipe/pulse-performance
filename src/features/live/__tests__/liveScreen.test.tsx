@@ -5,6 +5,7 @@
 import React from 'react';
 import LiveScreen from '../../../../app/(tabs)/index';
 import { LiveSessionProvider, useLiveSession } from '../LiveSessionContext';
+import { SettingsProvider } from '../../settings/SettingsContext';
 import type { SensorAdapter, SensorCapabilities } from '../../../sensors/contracts';
 import type { HrSample, SensorState } from '../../../domain/types';
 import { act, hasA11yLabel, hasText, renderTree } from '../../../testing/renderText';
@@ -104,7 +105,7 @@ describe('Live screen', () => {
   test('BLE session: labeled LIVE SENSOR, shows real BPM and RR', () => {
     const adapter = new FakeAdapter('ble');
     mockBle.createHrAdapter.mockReturnValue(adapter);
-    const tree = renderTree(<LiveSessionProvider><LiveScreen /></LiveSessionProvider>);
+    const tree = renderTree(<SettingsProvider><LiveSessionProvider><LiveScreen /></LiveSessionProvider></SettingsProvider>);
 
     expect(hasText(tree, 'Next session uses live sensor: HR Strap')).toBe(true);
     pressStart(tree);
@@ -120,7 +121,7 @@ describe('Live screen', () => {
   test('BLE disconnect: dash instead of last value, no simulated fallback', () => {
     const adapter = new FakeAdapter('ble');
     mockBle.createHrAdapter.mockReturnValue(adapter);
-    const tree = renderTree(<LiveSessionProvider><LiveScreen /></LiveSessionProvider>);
+    const tree = renderTree(<SettingsProvider><LiveSessionProvider><LiveScreen /></LiveSessionProvider></SettingsProvider>);
     pressStart(tree);
     act(() => { adapter.emitSample({ bpm: 92 }); });
     expect(hasA11yLabel(tree, 'Heart rate: 92 BPM')).toBe(true);
@@ -137,7 +138,7 @@ describe('Live screen', () => {
   test('stale gap marker clears the gauge', () => {
     const adapter = new FakeAdapter('ble');
     mockBle.createHrAdapter.mockReturnValue(adapter);
-    const tree = renderTree(<LiveSessionProvider><LiveScreen /></LiveSessionProvider>);
+    const tree = renderTree(<SettingsProvider><LiveSessionProvider><LiveScreen /></LiveSessionProvider></SettingsProvider>);
     pressStart(tree);
     act(() => { adapter.emitSample({ bpm: 88 }); });
     act(() => {
@@ -151,7 +152,9 @@ describe('Live screen', () => {
   test('simulated session stays SIMULATED even while a BLE device is connected', () => {
     const adapter = new FakeAdapter('mock');
     const tree = renderTree(
-      <LiveSessionProvider adapterFactory={() => adapter}><LiveScreen /></LiveSessionProvider>,
+      <SettingsProvider>
+        <LiveSessionProvider adapterFactory={() => adapter}><LiveScreen /></LiveSessionProvider>
+      </SettingsProvider>,
     );
     pressStart(tree);
     act(() => { adapter.emitSample({ bpm: 70 }); });
@@ -163,7 +166,7 @@ describe('Live screen', () => {
 
   test('falls back to simulated only when no HR sensor is available at start', () => {
     mockBle.createHrAdapter.mockReturnValue(null);
-    const tree = renderTree(<LiveSessionProvider><LiveScreen /></LiveSessionProvider>);
+    const tree = renderTree(<SettingsProvider><LiveSessionProvider><LiveScreen /></LiveSessionProvider></SettingsProvider>);
     pressStart(tree);
     expect(hasText(tree, 'SIMULATED')).toBe(true);
   });
