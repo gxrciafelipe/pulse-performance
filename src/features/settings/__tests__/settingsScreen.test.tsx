@@ -124,7 +124,9 @@ describe('leaving Settings with an invalid max HR', () => {
   });
 
   test('Android back is consumed with an explanation while invalid, released once fixed', () => {
-    const handlers: (() => boolean | null | undefined)[] = [];
+    // Typed from the library so the test compiles across react-native typings.
+    type BackHandlerFn = Parameters<typeof BackHandler.addEventListener>[1];
+    const handlers: BackHandlerFn[] = [];
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_e, h) => {
       handlers.push(h);
       return { remove: () => { handlers.splice(handlers.indexOf(h), 1); } };
@@ -135,7 +137,7 @@ describe('leaving Settings with an invalid max HR', () => {
 
     type(env.tree, '99');
     expect(handlers).toHaveLength(1);
-    expect(handlers[0]()).toBe(true);
+    expect((handlers[0] as (...args: unknown[]) => unknown)(undefined)).toBe(true);
     expect(alert).toHaveBeenCalledWith(
       'Fix max HR first',
       'Max HR must be a whole number between 100 and 220 before leaving Settings. The last valid value (195 bpm) is still in use.',
