@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Colors, FontSize, Radius } from '@/components/theme';
 import SportSelector from '@/components/SportSelector';
 import DevicePicker from '@/components/DevicePicker';
 import { useLiveSession } from '@/features/live/LiveSessionContext';
 import { useSettings } from '@/features/settings/SettingsContext';
+import { showFixMaxHrAlert } from '@/features/settings/fixMaxHrAlert';
 import {
   DEFAULT_MAX_HR,
   MAX_HR_MAX,
@@ -16,11 +17,26 @@ import { strings } from '@/strings';
 
 export default function SettingsScreen() {
   const { sport, setSport } = useLiveSession();
-  const { maxHr, setMaxHr } = useSettings();
+  const { maxHr, setMaxHr, setMaxHrInputInvalid } = useSettings();
   const [maxHrInput, setMaxHrInput] = useState(String(maxHr));
 
   const parsed = parseMaxHrInput(maxHrInput);
   const maxHrValid = parsed !== null;
+
+  // Share validity so the tab bar can block leaving Settings while the field is invalid.
+  useEffect(() => {
+    setMaxHrInputInvalid(!maxHrValid);
+  }, [maxHrValid, setMaxHrInputInvalid]);
+
+  // Android back button: stay on Settings until the value is fixed.
+  useEffect(() => {
+    if (maxHrValid) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      showFixMaxHrAlert(maxHr);
+      return true;
+    });
+    return () => sub.remove();
+  }, [maxHrValid, maxHr]);
 
   // Only digits can be typed; only values within the accepted range are saved.
   const onChangeMaxHr = (text: string) => {

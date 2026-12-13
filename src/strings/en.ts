@@ -104,6 +104,10 @@ export const en = {
     maxHrA11y: 'Maximum heart rate in beats per minute',
     unitBpm: 'bpm',
     maxHrError: (min: number, max: number) => `Enter a whole number between ${min} and ${max}.`,
+    fixMaxHrTitle: 'Fix max HR first',
+    fixMaxHrMessage: (min: number, max: number, saved: number) =>
+      `Max HR must be a whole number between ${min} and ${max} before leaving Settings. The last valid value (${saved} bpm) is still in use.`,
+    ok: 'OK',
     maxHrSaved: (bpm: number) => `Using ${bpm} bpm. Applies to the next session.`,
     maxHrHint: (demo: number) =>
       `${demo} is a demo value only. Use your actual measured max HR. This is an experimental prototype; do not use for medical monitoring.`,

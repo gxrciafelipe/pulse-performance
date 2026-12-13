@@ -10,6 +10,17 @@ export interface SettingsValue {
   maxHr: number;
   /** Returns false and keeps the previous value when the value is not accepted. */
   setMaxHr: (value: number) => boolean;
+  /**
+   * True while the max HR text field holds a value that is not accepted.
+   * Navigation away from Settings is blocked until it is fixed.
+   */
+  maxHrInputInvalid: boolean;
+  setMaxHrInputInvalid: (invalid: boolean) => void;
+}
+
+/** Tab routes other than Settings cannot be opened while the max HR field is invalid. */
+export function shouldBlockLeavingSettings(maxHrInputInvalid: boolean, targetRoute: string): boolean {
+  return maxHrInputInvalid && targetRoute !== 'settings';
 }
 
 const SettingsContext = createContext<SettingsValue | null>(null);
@@ -31,7 +42,12 @@ export function SettingsProvider({
     return true;
   }, []);
 
-  const value = useMemo(() => ({ maxHr, setMaxHr }), [maxHr, setMaxHr]);
+  const [maxHrInputInvalid, setMaxHrInputInvalid] = useState(false);
+
+  const value = useMemo(
+    () => ({ maxHr, setMaxHr, maxHrInputInvalid, setMaxHrInputInvalid }),
+    [maxHr, setMaxHr, maxHrInputInvalid],
+  );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

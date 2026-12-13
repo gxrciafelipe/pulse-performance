@@ -3,10 +3,10 @@
  * show the error, and apply the saved value to the next session.
  */
 import React from 'react';
-import { TextInput } from 'react-native';
+import { Alert, BackHandler, TextInput } from 'react-native';
 import SettingsScreen from '../../../../app/(tabs)/settings';
 import AnalysisScreen from '../../../../app/(tabs)/analysis';
-import { SettingsProvider, useSettings } from '../SettingsContext';
+import { SettingsProvider, shouldBlockLeavingSettings, useSettings } from '../SettingsContext';
 import { LiveSessionProvider, useLiveSession } from '../../live/LiveSessionContext';
 import type { SensorAdapter } from '../../../sensors/contracts';
 import { act, allTexts, hasText, renderTree } from '../../../testing/renderText';
@@ -97,5 +97,52 @@ describe('Settings max HR input', () => {
     expect(hasText(env.tree, 'Using 180 bpm. Applies to the next session.')).toBe(true);
     act(() => { env.live.startSession(); });
     expect(allTexts(env.tree)).toContain('Max HR used: 180 bpm (fixed at session start)');
+  });
+});
+
+describe('leaving Settings with an invalid max HR', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test('tab changes are blocked only while the field is invalid, and never to Settings itself', () => {
+    expect(shouldBlockLeavingSettings(true, 'index')).toBe(true);
+    expect(shouldBlockLeavingSettings(true, 'analysis')).toBe(true);
+    expect(shouldBlockLeavingSettings(true, 'settings')).toBe(false);
+    expect(shouldBlockLeavingSettings(false, 'index')).toBe(false);
+  });
+
+  test('invalid entry marks the field invalid; fixing it clears the flag', () => {
+    const env = setup();
+    expect(env.settings.maxHrInputInvalid).toBe(false);
+    type(env.tree, '99');
+    expect(env.settings.maxHrInputInvalid).toBe(true);
+    type(env.tree, '180');
+    expect(env.settings.maxHrInputInvalid).toBe(false);
+  });
+
+  test('Android back is consumed with an explanation while invalid, released once fixed', () => {
+    const handlers: (() => boolean | null | undefined)[] = [];
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_e, h) => {
+      handlers.push(h);
+      return { remove: () => { handlers.splice(handlers.indexOf(h), 1); } };
+    });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const env = setup();
+    expect(handlers).toHaveLength(0);
+
+    type(env.tree, '99');
+    expect(handlers).toHaveLength(1);
+    expect(handlers[0]()).toBe(true);
+    expect(alert).toHaveBeenCalledWith(
+      'Fix max HR first',
+      'Max HR must be a whole number between 100 and 220 before leaving Settings. The last valid value (195 bpm) is still in use.',
+      expect.any(Array),
+    );
+
+    type(env.tree, '180');
+    expect(handlers).toHaveLength(0);
   });
 });
